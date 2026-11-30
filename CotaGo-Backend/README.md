@@ -1,6 +1,26 @@
 # CotaGo Backend
 
-API Next.js inicial. `GET /api/health` verifica apenas que o servidor responde; integração com banco, migrations, Pix e autenticação ainda não foram implementadas.
+API Next.js inicial. `GET /api/health` verifica apenas que o servidor responde; ela não consulta o banco. `POST /api/session` valida o token Privy e vincula o usuário à carteira integrada confirmada pelo próprio Privy. Pix não foi implementado.
+
+## Identidade e persistência
+
+O módulo `src/modules/identity` separa domínio, caso de uso e porta de repositório dos adaptadores Prisma e Privy. A rota aceita apenas `Authorization: Bearer <token>`: valida assinatura, emissor, audiência e validade no SDK oficial e consulta os dados no Privy. Não aceita identidade nem endereço do cliente. A carteira Ethereum é normalizada, seu endereço é único por tipo de rede e o banco rejeita endereços fora do formato canônico. O banco não guarda senhas, códigos OTP, tokens ou chaves privadas. Endereços públicos são armazenados para permitir consulta on-chain.
+
+Para a integração DEV, crie `CotaGo-Backend/.env.privy.local` com `PRIVY_APP_ID` e `PRIVY_APP_SECRET` da aplicação Privy DEV, sem compartilhá-los no chat. O Compose carrega esse arquivo opcional; ele é ignorado pelo Git. `npm run dev:remote` usa as variáveis correspondentes em `.env.remote.local`. Em hospedagem, configure-as apenas no ambiente privado do servidor. Uma chamada sem token retorna 401; se a carteira ainda não estiver disponível no Privy, a API retorna 409 para nova tentativa.
+
+As migrations em `prisma/migrations` são versionadas. Prisma 7 usa `DIRECT_URL` no `prisma.config.ts` para migrations e `DATABASE_URL` com `@prisma/adapter-pg` em runtime. O cliente é gerado no `npm install` e pode ser atualizado com `npm run prisma:generate`.
+
+Para aplicar as migrations **somente ao banco Docker local** no PowerShell, primeiro inicie-o com `npm run db:up` na raiz, então:
+
+```powershell
+cd CotaGo-Backend
+$env:DIRECT_URL='postgresql://cotago:cotago_local@127.0.0.1:55432/investments'
+npx prisma migrate dev
+$env:TEST_DATABASE_URL='postgresql://cotago:cotago_local@127.0.0.1:55432/investments'
+npm test
+```
+
+Os testes usam Jest; a execução habilita o suporte experimental de módulos ES do Node, necessário para as dependências atuais. Os testes de integração recusam destinos diferentes do banco Docker local e removem apenas registros gerados por eles. Não use `migrate dev` em DEMO; `migrate deploy` nesse ambiente requer aprovação.
 
 ## Desenvolvimento local
 
@@ -14,7 +34,7 @@ O comando constrói a imagem e inicia a API Next.js e os dois PostgreSQL em cont
 
 Os bancos `investments` e `pix_simulator` escutam apenas no computador local, nas portas 55432 e 55433. Os usuários e senhas do Compose são fictícios e locais. Os dados persistem em volumes; `npm run db:down` encerra os containers sem apagar volumes. `npm run db:up` inicia apenas os bancos.
 
-A API recebe `DATABASE_URL` e `DIRECT_URL` locais apontando para `investments-db` na rede Docker. O banco Pix aguarda a implementação do serviço independente; suas credenciais não são entregues à API. Privy e blockchain ainda não foram implementados ou simulados; o modo local isola apenas as conexões de banco configuradas aqui.
+A API recebe `DATABASE_URL` e `DIRECT_URL` locais apontando para `investments-db` na rede Docker. O banco Pix aguarda a implementação do serviço independente; suas credenciais não são entregues à API. A integração Privy requer configuração e acesso ao serviço externo; a integração blockchain ainda não foi implementada. O modo local isola apenas as conexões de banco configuradas aqui.
 
 ## Desenvolvimento com banco remoto
 

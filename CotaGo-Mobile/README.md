@@ -1,4 +1,16 @@
-# Welcome to your Expo app 👋
+# CotaGo Mobile
+
+O login usa código enviado por e-mail pelo Privy e solicita a criação automática da carteira Ethereum integrada. Após o login, o app envia apenas o token ao backend; a API valida a sessão e consulta o Privy para associar a carteira. Não armazenamos senhas no aplicativo ou no banco do backend.
+
+Para DEV, copie `.env.example` para `.env.local` e configure `EXPO_PUBLIC_PRIVY_APP_ID`, `EXPO_PUBLIC_PRIVY_CLIENT_ID` e `EXPO_PUBLIC_API_URL`. Os IDs devem pertencer à mesma aplicação Privy DEV usada pelo backend. Nunca coloque App Secret ou chave privada em variáveis `EXPO_PUBLIC_*`.
+
+O Privy precisa de módulos nativos e não roda no Expo Go. Configure o identificador Android e os valores públicos no ambiente EAS DEV e gere um development build Android com `npx eas-cli@latest build --platform android --profile development`. O perfil `preview` gera APK para distribuição interna e deve usar credenciais DEMO separadas. Nenhum APK foi gerado ou testado ainda.
+
+Para um aparelho Android, use um endereço HTTPS acessível para `EXPO_PUBLIC_API_URL`. `localhost` no celular não aponta para o computador. HTTP em rede local exige configuração de tráfego sem criptografia no build Android; ela não está habilitada aqui. Não envie tokens por HTTP em redes não confiáveis.
+
+O npm usa `legacy-peer-deps` neste projeto por conflito entre os peers opcionais de `permissionless`/`ox` do Privy e o `viem` existente. Essa configuração permite instalar, mas não comprova compatibilidade nativa; execute `expo-doctor` e teste o development build no Android antes de considerar o fluxo validado.
+
+## Estrutura inicial Expo
 
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 

@@ -4,6 +4,9 @@ services:
     build:
       context: .
       target: development
+    env_file:
+      - path: .env.privy.local
+        required: false
     ports:
       - "3000:3000"
     environment:

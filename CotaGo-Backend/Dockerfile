@@ -1,7 +1,10 @@
 FROM node:24-bookworm-slim AS development
 
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY prisma.config.ts ./
+COPY prisma ./prisma
 RUN npm ci
 COPY tsconfig.json neon.ts ./
 COPY src ./src

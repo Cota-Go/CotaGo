@@ -1,0 +1,93 @@
+import { useEmbeddedEthereumWallet, useLoginWithEmail, usePrivy } from '@privy-io/expo';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Button, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+
+const apiUrl = process.env.EXPO_PUBLIC_API_URL;
+
+export function AuthGate({ children }: { children: ReactNode }) {
+  const { user } = usePrivy();
+  return <AuthGateContent key={user?.id ?? 'anonymous'}>{children}</AuthGateContent>;
+}
+
+function AuthGateContent({ children }: { children: ReactNode }) {
+  const { user, isReady, error: privyError, getAccessToken, logout } = usePrivy();
+  const { wallets } = useEmbeddedEthereumWallet();
+  const { sendCode, loginWithCode } = useLoginWithEmail();
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
+  const autoSyncAttempted = useRef(false);
+
+  const sync = useCallback(async () => {
+    if (!user || !wallets.length) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      if (!apiUrl) throw new Error('Configure o endereço da API para continuar.');
+      const url = new URL(apiUrl);
+      if (url.protocol !== 'https:' && !(__DEV__ && url.protocol === 'http:')) throw new Error('O endereço da API precisa usar HTTPS.');
+      const token = await getAccessToken();
+      if (!token) throw new Error('Sua sessão expirou. Entre novamente.');
+      const response = await fetch(`${apiUrl.replace(/\/$/, '')}/api/session`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error(response.status === 409 ? 'Sua conta ainda está sendo preparada. Tente novamente.' : 'Não foi possível conectar à sua conta. Tente novamente.');
+      setSyncedUserId(user.id);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Não foi possível conectar à sua conta.');
+    } finally { setBusy(false); }
+  }, [getAccessToken, user, wallets.length]);
+
+  useEffect(() => {
+    if (!user || !wallets.length || syncedUserId === user.id || autoSyncAttempted.current) return;
+    const timer = setTimeout(() => { autoSyncAttempted.current = true; void sync(); }, 0);
+    return () => clearTimeout(timer);
+  }, [user, wallets.length, syncedUserId, sync]);
+
+  if (!isReady) return <View style={styles.page}><ActivityIndicator /><Text>Preparando sua conta...</Text></View>;
+  if (user && syncedUserId === user.id) return <>{children}</>;
+
+  return (
+    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+      <Text style={styles.title}>Bem-vindo ao CotaGo</Text>
+      <Text style={styles.text}>{user ? 'Estamos preparando sua conta de investimentos.' : 'Entre com seu e-mail. Enviaremos um código para você.'}</Text>
+      {privyError ? <Text accessibilityRole="alert" style={styles.error}>Não foi possível conectar. Verifique sua internet e tente novamente.</Text> : null}
+      {message ? <Text accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
+      {!user ? <>
+        <Text style={styles.label}>E-mail</Text>
+        <TextInput accessibilityLabel="E-mail" style={styles.input} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" editable={!busy && !codeSent} />
+        {codeSent ? <>
+          <Text style={styles.label}>Código recebido por e-mail</Text>
+          <TextInput accessibilityLabel="Código recebido por e-mail" style={styles.input} value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" editable={!busy} />
+          <Button title="Entrar" disabled={busy || !code.trim()} onPress={async () => {
+            setBusy(true); setMessage('');
+            try { await loginWithCode({ email: email.trim(), code: code.trim() }); setCode(''); }
+            catch { setMessage('Código inválido ou expirado. Tente novamente.'); }
+            finally { setBusy(false); }
+          }} />
+          <Button title="Trocar e-mail" disabled={busy} onPress={() => { setCodeSent(false); setCode(''); setMessage(''); }} />
+        </> : <Button title="Enviar código" disabled={busy || !email.trim()} onPress={async () => {
+          setBusy(true); setMessage('');
+          try { await sendCode({ email: email.trim() }); setCodeSent(true); }
+          catch { setMessage('Não foi possível enviar o código. Verifique o e-mail e tente novamente.'); }
+          finally { setBusy(false); }
+        }} />}
+      </> : <>
+        {busy ? <ActivityIndicator /> : wallets.length ? <Button title="Tentar novamente" onPress={() => void sync()} /> : <Text style={styles.text}>Se estiver demorando, saia e tente entrar novamente.</Text>}
+        <Button title="Sair" onPress={() => { setSyncedUserId(null); void logout(); }} />
+      </>}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flexGrow: 1, justifyContent: 'center', gap: 16, padding: 24, backgroundColor: '#fff' },
+  title: { fontSize: 28, fontWeight: '700', color: '#14213d' },
+  text: { fontSize: 18, color: '#252b36' },
+  label: { fontSize: 17, color: '#252b36' },
+  input: { borderWidth: 1, borderColor: '#667085', borderRadius: 8, minHeight: 50, paddingHorizontal: 12, fontSize: 18, color: '#101828' },
+  error: { color: '#a52727', fontSize: 16 },
+});
