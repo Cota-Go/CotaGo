@@ -1,0 +1,16 @@
+# Use this workspace to collaborate
+workspace:
+  id: 1ed150ba-e7e4-4575-80ac-b2c73eae4008
+
+# Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
+cloudResources:
+  globals:
+    ../postman/globals/workspace.globals.yaml: 6f08fe71-d2c1-4b1b-861d-b387fa1df19a
+  collections:
+    ../postman/collections/CotaGo - API: 60658148-3790aec8-c476-4524-8558-481858b979f0
+
+# All resources in the `postman/` folder are automatically registered in Local View.
+# Point to additional files outside the `postman/` folder to register them individually. Example:
+#localResources:
+#  collections:
+#    - ../tests/E2E Test Collection/

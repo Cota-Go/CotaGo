@@ -1,0 +1,5 @@
+$kind: http-request
+description: Verifica se a API está respondendo. Não testa o banco de dados.
+url: "{{base_url}}/api/health"
+method: GET
+order: 1000

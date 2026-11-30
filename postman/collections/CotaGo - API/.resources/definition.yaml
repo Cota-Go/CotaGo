@@ -1,0 +1,4 @@
+$kind: collection
+description: Requisições da API CotaGo. O health verifica apenas a disponibilidade do servidor.
+variables:
+  base_url: http://localhost:3000

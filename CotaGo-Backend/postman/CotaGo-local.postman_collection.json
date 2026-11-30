@@ -1,0 +1,29 @@
+{
+  "info": {
+    "name": "CotaGo - API local",
+    "description": "Requisições para o backend local do CotaGo.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:3000"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/health",
+          "host": ["{{base_url}}"],
+          "path": ["api", "health"]
+        },
+        "description": "Verifica se a API responde. Não testa o banco de dados."
+      },
+      "response": []
+    }
+  ]
+}
