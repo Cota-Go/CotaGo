@@ -1,5 +1,23 @@
 name: cotago-dev
 services:
+  api:
+    build:
+      context: .
+      target: development
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
+      COTAGO_ENV: local
+      DATABASE_URL: postgresql://cotago:cotago_local@investments-db:5432/investments
+      DIRECT_URL: postgresql://cotago:cotago_local@investments-db:5432/investments
+    volumes:
+      - ./src:/app/src
+    depends_on:
+      investments-db:
+        condition: service_healthy
+      pix-db:
+        condition: service_healthy
   investments-db:
     image: postgres:17-alpine
     environment:

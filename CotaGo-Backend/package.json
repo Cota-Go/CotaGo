@@ -2,9 +2,9 @@
   "name": "cotago-backend",
   "private": true,
   "scripts": {
-    "dev": "node scripts/dev.mjs local",
+    "dev": "docker compose up --build api",
     "dev:remote": "node scripts/dev.mjs remote",
-    "db:up": "docker compose up -d --wait",
+    "db:up": "docker compose up -d --wait investments-db pix-db",
     "db:down": "docker compose down",
     "build": "next build",
     "start": "next start",
