@@ -9,8 +9,6 @@ export class IdentityService {
     const id = privyUserId.trim();
     if (!id) throw new Error("Identificador Privy inválido.");
     const address = normalizeEthereumAddress(verifiedWalletAddress);
-    const user = await this.repository.findOrCreateUser(id);
-    const wallet = await this.repository.linkWallet(user.id, address);
-    return { user, wallet };
+    return this.repository.syncUserAndWallet(id, address);
   }
 }

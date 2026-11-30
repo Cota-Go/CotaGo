@@ -1,4 +1,4 @@
-import { useEmbeddedEthereumWallet, useLoginWithEmail, usePrivy } from '@privy-io/expo';
+import { useLoginWithEmail, usePrivy } from '@privy-io/expo';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Button, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -11,7 +11,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
 function AuthGateContent({ children }: { children: ReactNode }) {
   const { user, isReady, error: privyError, getAccessToken, logout } = usePrivy();
-  const { wallets } = useEmbeddedEthereumWallet();
   const { sendCode, loginWithCode } = useLoginWithEmail();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -22,7 +21,7 @@ function AuthGateContent({ children }: { children: ReactNode }) {
   const autoSyncAttempted = useRef(false);
 
   const sync = useCallback(async () => {
-    if (!user || !wallets.length) return;
+    if (!user) return;
     setBusy(true);
     setMessage('');
     try {
@@ -39,13 +38,13 @@ function AuthGateContent({ children }: { children: ReactNode }) {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Não foi possível conectar à sua conta.');
     } finally { setBusy(false); }
-  }, [getAccessToken, user, wallets.length]);
+  }, [getAccessToken, user]);
 
   useEffect(() => {
-    if (!user || !wallets.length || syncedUserId === user.id || autoSyncAttempted.current) return;
+    if (!user || syncedUserId === user.id || autoSyncAttempted.current) return;
     const timer = setTimeout(() => { autoSyncAttempted.current = true; void sync(); }, 0);
     return () => clearTimeout(timer);
-  }, [user, wallets.length, syncedUserId, sync]);
+  }, [user, syncedUserId, sync]);
 
   if (!isReady) return <View style={styles.page}><ActivityIndicator /><Text>Preparando sua conta...</Text></View>;
   if (user && syncedUserId === user.id) return <>{children}</>;
@@ -76,7 +75,7 @@ function AuthGateContent({ children }: { children: ReactNode }) {
           finally { setBusy(false); }
         }} />}
       </> : <>
-        {busy ? <ActivityIndicator /> : wallets.length ? <Button title="Tentar novamente" onPress={() => void sync()} /> : <Text style={styles.text}>Se estiver demorando, saia e tente entrar novamente.</Text>}
+        {busy ? <ActivityIndicator /> : <Button title="Tentar novamente" onPress={() => void sync()} />}
         <Button title="Sair" onPress={() => { setSyncedUserId(null); void logout(); }} />
       </>}
     </ScrollView>

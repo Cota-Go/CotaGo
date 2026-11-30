@@ -27,6 +27,16 @@ model Wallet {
   user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@unique([chainType, address])
-  @@index([userId])
+  @@unique([userId, chainType])
   @@map("wallets")
+}
+
+model WalletProvisioning {
+  privyUserId String   @id @map("privy_user_id")
+  key         String   @unique @default(uuid()) @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  lockUntil   DateTime? @map("lock_until")
+  lockOwner   String?  @map("lock_owner") @db.Uuid
+
+  @@map("wallet_provisioning")
 }

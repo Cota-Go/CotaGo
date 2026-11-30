@@ -17,8 +17,8 @@ O preço inicial previsto é de R$ 10 por cota inteira, configurável. A jornada
 
 | Parte | Situação |
 | --- | --- |
-| Aplicativo Android | Projeto Expo iniciado, com fluxo de autenticação e carteira integrado ao SDK Privy; ainda requer credenciais de desenvolvimento e validação em build nativa e dispositivo físico. |
-| API | Estrutura Next.js com endpoint de saúde e endpoint de sessão que valida a identidade e a carteira no Privy. |
+| Aplicativo Android | Projeto Expo iniciado, com autenticação por e-mail pelo SDK Privy e sincronização com a API; ainda requer credenciais de desenvolvimento e validação em build nativa e dispositivo físico. |
+| API | Estrutura Next.js com endpoint de saúde e endpoint de sessão que valida a identidade e recupera ou provisiona a carteira pelo Privy. A integração real ainda precisa ser testada com credenciais DEV. |
 | Banco de dados | Schema e migrations Prisma para usuários e carteiras; PostgreSQL local em Docker. A API não armazena senhas nem chaves privadas. |
 | Testes | Testes de identidade, vínculo da carteira e sessão com Jest, incluindo integração com PostgreSQL local e tokens de teste. |
 | Pix simulado | Previsto; o serviço e o webhook ainda não foram implementados. |

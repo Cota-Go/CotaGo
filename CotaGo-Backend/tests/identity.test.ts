@@ -23,23 +23,27 @@ test("persiste identidade, impede carteira duplicada e preserva ownership", asyn
   const marker = `test:${randomUUID()}`;
   const address = `0x${randomBytes(20).toString("hex")}`;
   try {
+    const concurrentFirst = await Promise.all(Array.from({ length: 5 }, () => service.syncVerifiedIdentity(`${marker}:concurrent`, address)));
+    assert.equal(new Set(concurrentFirst.map((result) => result.user.id)).size, 1);
+    assert.equal(new Set(concurrentFirst.map((result) => result.wallet.id)).size, 1);
+    await prisma.wallet.deleteMany({ where: { userId: concurrentFirst[0].user.id } });
+    await prisma.user.delete({ where: { id: concurrentFirst[0].user.id } });
     const first = await service.syncVerifiedIdentity(`${marker}:one`, address.toUpperCase().replace("0X", "0x"));
     const repeat = await service.syncVerifiedIdentity(`${marker}:one`, address);
     assert.equal(first.user.id, repeat.user.id);
     assert.equal(first.wallet.id, repeat.wallet.id);
     assert.equal(first.wallet.address, address);
     assert.equal((await repo.listWallets(first.user.id)).length, 1);
-    const concurrentAddress = `0x${randomBytes(20).toString("hex")}`;
-    const concurrent = await Promise.all([repo.linkWallet(first.user.id, concurrentAddress), repo.linkWallet(first.user.id, concurrentAddress)]);
+    const concurrent = await Promise.all([repo.linkWallet(first.user.id, address), repo.linkWallet(first.user.id, address)]);
     assert.equal(concurrent[0].id, concurrent[1].id);
+    await assert.rejects(repo.linkWallet(first.user.id, `0x${randomBytes(20).toString("hex")}`), WalletAlreadyLinkedError);
     await assert.rejects(service.syncVerifiedIdentity(`${marker}:two`, address), WalletAlreadyLinkedError);
     const second = await repo.findUserByPrivyId(`${marker}:two`);
-    assert.ok(second);
-    assert.equal((await repo.listWallets(second.id)).length, 0);
+    assert.equal(second, null);
     await assert.rejects(prisma.wallet.create({ data: { userId: first.user.id, chainType: "ethereum", address: address.toUpperCase() } }));
     await assert.rejects(prisma.wallet.create({ data: { userId: randomUUID(), chainType: "ethereum", address: `0x${randomBytes(20).toString("hex")}` } }));
   } finally {
-    const users = await prisma.user.findMany({ where: { privyUserId: { in: [`${marker}:one`, `${marker}:two`] } }, select: { id: true } });
+    const users = await prisma.user.findMany({ where: { privyUserId: { in: [`${marker}:one`, `${marker}:two`, `${marker}:concurrent`] } }, select: { id: true } });
     await prisma.wallet.deleteMany({ where: { userId: { in: users.map((user) => user.id) } } });
     await prisma.user.deleteMany({ where: { id: { in: users.map((user) => user.id) } } });
     await prisma.$disconnect();

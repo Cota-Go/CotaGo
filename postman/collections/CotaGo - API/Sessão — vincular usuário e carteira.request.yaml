@@ -1,0 +1,9 @@
+$kind: http-request
+description: "Valida o token Privy, recupera ou provisiona a carteira Ethereum principal e sincroniza a identidade local. Não recebe e-mail, senha ou endereço no corpo. Requer migrations locais, credenciais Privy DEV e conta de teste autorizada. Guarde privy_access_token em variável local ou Vault. 200: sincronizado; 401: token inválido; 409: provisão pendente ou conflito; 503: serviço indisponível. A provisão real requer validação com Privy DEV."
+url: "{{base_url}}/api/session"
+method: POST
+headers:
+  - key: Authorization
+    value: Bearer {{privy_access_token}}
+    description: Token de acesso válido obtido no login Privy DEV; mantenha-o em variável local ou no Vault.
+order: 2000

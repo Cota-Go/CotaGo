@@ -1,11 +1,13 @@
-import type { VerifiedIdentityProvider } from "./verified-identity-provider";
+import type { AuthenticationProvider } from "./authentication-provider";
 import type { IdentityService } from "./identity-service";
+import type { WalletProvisioner } from "./wallet-provisioner";
 
 export class SyncSession {
-  constructor(private readonly provider: VerifiedIdentityProvider, private readonly identity: IdentityService) {}
+  constructor(private readonly provider: AuthenticationProvider, private readonly identity: IdentityService, private readonly wallet: WalletProvisioner) {}
 
   async execute(token: string) {
-    const verified = await this.provider.verify(token);
-    return this.identity.syncVerifiedIdentity(verified.privyUserId, verified.walletAddress);
+    const verified = await this.provider.verifyUser(token);
+    const address = await this.wallet.ensureWallet(verified.privyUserId);
+    return this.identity.syncVerifiedIdentity(verified.privyUserId, address);
   }
 }

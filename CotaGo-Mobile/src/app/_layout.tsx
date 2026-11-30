@@ -17,7 +17,7 @@ export default function TabLayout() {
     throw new Error('Configure EXPO_PUBLIC_PRIVY_APP_ID e EXPO_PUBLIC_PRIVY_CLIENT_ID para iniciar.');
   }
   return (
-    <PrivyProvider appId={appId} clientId={clientId} config={{ embedded: { ethereum: { createOnLogin: 'all-users' } } }}>
+    <PrivyProvider appId={appId} clientId={clientId} config={{ embedded: { ethereum: { createOnLogin: 'off' } } }}>
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
         <AnimatedSplashOverlay />
         <AuthGate><AppTabs /></AuthGate>

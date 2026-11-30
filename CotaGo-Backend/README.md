@@ -1,10 +1,16 @@
 # CotaGo Backend
 
-API Next.js inicial. `GET /api/health` verifica apenas que o servidor responde; ela não consulta o banco. `POST /api/session` valida o token Privy e vincula o usuário à carteira integrada confirmada pelo próprio Privy. Pix não foi implementado.
+API Next.js inicial. `GET /api/health` verifica apenas que o servidor responde; ela não consulta o banco. `POST /api/session` valida o token Privy, recupera ou provisiona a carteira integrada pelo servidor e registra o vínculo local. Pix não foi implementado.
+
+`GET /api/users/me` e `GET /api/wallets/me` exigem o mesmo token Bearer e consultam os dados locais associados à identidade verificada. Primeiro execute `POST /api/session`; as consultas retornam 404 quando o recurso local ainda não existe. A consulta de carteira verifica sua associação com o Privy e pode retornar 409 caso ela ainda não esteja disponível; a consulta de usuário não exige carteira pronta.
 
 ## Identidade e persistência
 
 O módulo `src/modules/identity` separa domínio, caso de uso e porta de repositório dos adaptadores Prisma e Privy. A rota aceita apenas `Authorization: Bearer <token>`: valida assinatura, emissor, audiência e validade no SDK oficial e consulta os dados no Privy. Não aceita identidade nem endereço do cliente. A carteira Ethereum é normalizada, seu endereço é único por tipo de rede e o banco rejeita endereços fora do formato canônico. O banco não guarda senhas, códigos OTP, tokens ou chaves privadas. Endereços públicos são armazenados para permitir consulta on-chain.
+
+A migration `20261130180000_one_wallet_per_user_chain` também impede múltiplas carteiras da mesma rede para o usuário. Caso o banco já tenha duplicatas, a migration falha sem removê-las: é necessário investigá-las antes de aplicá-la. A migration seguinte registra a operação de provisionamento e sua chave de idempotência. O backend consulta primeiro o usuário no Privy, reutiliza a carteira primária existente e só então solicita a pré-geração. Em resultado incerto, repete com a mesma chave e reconcilia consultando o Privy; após 23 horas sem encontrar a carteira, interrompe novas tentativas e requer investigação, pois a chave do Privy expira após 24 horas. O backend não adiciona signers à carteira do investidor.
+
+Na sincronização atual, usuário e vínculo de carteira são gravados numa única transação local; repetições retornam os mesmos registros e conflitos revertem a transação. As chamadas ao Privy ocorrem fora dessa transação. Uma trava com prazo no banco limita provisionamentos concorrentes, e o Privy recebe a mesma chave durante as tentativas da operação.
 
 Para a integração DEV, crie `CotaGo-Backend/.env.privy.local` com `PRIVY_APP_ID` e `PRIVY_APP_SECRET` da aplicação Privy DEV, sem compartilhá-los no chat. O Compose carrega esse arquivo opcional; ele é ignorado pelo Git. `npm run dev:remote` usa as variáveis correspondentes em `.env.remote.local`. Em hospedagem, configure-as apenas no ambiente privado do servidor. Uma chamada sem token retorna 401; se a carteira ainda não estiver disponível no Privy, a API retorna 409 para nova tentativa.
 
