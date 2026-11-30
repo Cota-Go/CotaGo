@@ -1,6 +1,10 @@
 {
-  "dependencies": {
-    "@neon/config": "^1.14.8",
-    "@neon/env": "^2.1.11"
+  "name": "cotago-workspace",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix CotaGo-Backend run dev",
+    "dev:remote": "npm --prefix CotaGo-Backend run dev:remote",
+    "db:up": "npm --prefix CotaGo-Backend run db:up",
+    "db:down": "npm --prefix CotaGo-Backend run db:down"
   }
 }

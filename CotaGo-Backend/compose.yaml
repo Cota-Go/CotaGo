@@ -1,0 +1,35 @@
+name: cotago-dev
+services:
+  investments-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: cotago
+      POSTGRES_PASSWORD: cotago_local
+      POSTGRES_DB: investments
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - investments-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cotago -d investments"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  pix-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: cotago
+      POSTGRES_PASSWORD: cotago_local
+      POSTGRES_DB: pix_simulator
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - pix-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cotago -d pix_simulator"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  investments-data:
+  pix-data:
