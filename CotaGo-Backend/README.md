@@ -14,6 +14,8 @@ Na sincronização atual, usuário e vínculo de carteira são gravados numa ún
 
 Para a integração DEV, crie `CotaGo-Backend/.env.privy.local` com `PRIVY_APP_ID` e `PRIVY_APP_SECRET` da aplicação Privy DEV, sem compartilhá-los no chat. O Compose carrega esse arquivo opcional; ele é ignorado pelo Git. `npm run dev:remote` usa as variáveis correspondentes em `.env.remote.local`. Em hospedagem, configure-as apenas no ambiente privado do servidor. Uma chamada sem token retorna 401; se a carteira ainda não estiver disponível no Privy, a API retorna 409 para nova tentativa.
 
+Para testar no Postman sem o aplicativo, habilite a conta de teste no dashboard da aplicação Privy DEV. No mesmo arquivo `.env.privy.local`, adicione `PRIVY_TEST_APP_ID` com o mesmo valor de `PRIVY_APP_ID` e execute `npm run privy:test-token` dentro do backend. Copie o token exibido no terminal para o valor local da variável `privy_access_token` no ambiente `CotaGo - Local` do Postman; não compartilhe nem versione o token. O token expira e pode ser gerado novamente. A documentação do Privy informa que a obtenção programática pode falhar se a conta de teste estiver desabilitada ou se houver restrições de origem/domínio configuradas.
+
 As migrations em `prisma/migrations` são versionadas. Prisma 7 usa `DIRECT_URL` no `prisma.config.ts` para migrations e `DATABASE_URL` com `@prisma/adapter-pg` em runtime. O cliente é gerado no `npm install` e pode ser atualizado com `npm run prisma:generate`.
 
 Para aplicar as migrations **somente ao banco Docker local** no PowerShell, primeiro inicie-o com `npm run db:up` na raiz, então:

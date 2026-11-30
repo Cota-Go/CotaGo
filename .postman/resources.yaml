@@ -8,6 +8,8 @@ cloudResources:
     ../postman/globals/workspace.globals.yaml: 6f08fe71-d2c1-4b1b-861d-b387fa1df19a
   collections:
     ../postman/collections/CotaGo - API: 60658148-3790aec8-c476-4524-8558-481858b979f0
+  environments:
+    ../postman/environments/CotaGo - Local.environment.yaml: 60658148-9884e95a-d33c-4505-ab34-ae815437cd9c
 
 # All resources in the `postman/` folder are automatically registered in Local View.
 # Point to additional files outside the `postman/` folder to register them individually. Example:

@@ -6,4 +6,4 @@ headers:
   - key: Authorization
     value: Bearer {{privy_access_token}}
     description: Token de acesso válido obtido no login Privy DEV; mantenha-o em variável local ou no Vault.
-order: 2000
+order: 1000

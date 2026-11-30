@@ -1,4 +1,4 @@
 $kind: collection
-description: Requisições da API CotaGo. O health verifica apenas a disponibilidade do servidor.
+description: API CotaGo. Cadastro e login por e-mail ocorrem pelo Privy; POST /api/session sincroniza identidade e carteira.
 variables:
   base_url: http://localhost:3000

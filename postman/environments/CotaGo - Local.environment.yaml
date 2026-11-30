@@ -1,0 +1,8 @@
+name: CotaGo - Local
+values:
+  - key: base_url
+    value: http://localhost:3000
+    description: Backend local do CotaGo.
+  - key: privy_access_token
+    value: ""
+    description: Token de acesso temporário da conta de teste Privy DEV. Preencha somente no valor local ou Postman Vault; não compartilhe.

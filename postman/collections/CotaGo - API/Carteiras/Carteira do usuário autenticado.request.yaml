@@ -1,0 +1,7 @@
+$kind: http-request
+description: "Consulta a carteira registrada e verificada no Privy para o usuário autenticado. Requer sincronização prévia em POST /api/session e token válido. Retornos: 200, 401, 404, 409 ou 503. Não enviar token em variáveis compartilhadas."
+url: "{{base_url}}/api/wallets/me"
+method: GET
+headers:
+  Authorization: Bearer {{privy_access_token}}
+order: 1000

@@ -1,2 +1,5 @@
 name: Globals
-values: []
+values:
+  - key: privy_access_token
+    value: ''
+    enabled: true
