@@ -2,9 +2,12 @@ import { expect, test } from "@jest/globals";
 import assert from "node:assert/strict";
 import { generateKeyPair, exportSPKI, SignJWT } from "jose";
 import { PrivyClient } from "@privy-io/node";
-import { createSessionHandler } from "../src/modules/identity/http/session-handler";
+import { createSessionHandler } from "../src/modules/identity/http/controllers/session-controller";
 import { InvalidSessionError, WalletNotReadyError } from "../src/modules/identity/application/verified-identity-provider";
 import { PrivyIdentityProvider } from "../src/modules/identity/infrastructure/privy-identity-provider";
+import { SyncSession } from "../src/modules/identity/application/use-cases/sync-session";
+import { IdentityService } from "../src/modules/identity/application/services/identity-service";
+import type { IdentityRepository } from "../src/modules/identity/application/identity-repository";
 
 test("a rota exige Bearer e ignora identidade enviada no corpo", async () => {
   let calls = 0;
@@ -50,4 +53,28 @@ test("Privy valida assinatura, emissor, audiência e expiração antes de consul
   await assert.rejects(provider.verify(await token("wrong-app", "1h")), InvalidSessionError);
   await assert.rejects(provider.verify(await token("test-app", "-1s")), InvalidSessionError);
   assert.equal(calls, 1);
+});
+
+test("primeiro acesso e login posterior vinculam a carteira ao mesmo usuário", async () => {
+  const user = { id: "local-user", privyUserId: "did:privy:test", createdAt: new Date(), updatedAt: new Date() };
+  const address = `0x${"a".repeat(40)}`;
+  const wallet = { id: "wallet-1", userId: user.id, address, chainType: "ethereum" as const, createdAt: new Date(), updatedAt: new Date() };
+  let valid = true;
+  let provisioningCalls = 0;
+  const repository = { syncUserAndWallet: async (id: string, received: string) => {
+    expect(id).toBe(user.privyUserId);
+    expect(received).toBe(address);
+    return { user, wallet };
+  } } as IdentityRepository;
+  const sync = new SyncSession({ verifyUser: async () => {
+    if (!valid) throw new InvalidSessionError();
+    return { privyUserId: user.privyUserId };
+  } }, new IdentityService(repository), { ensureWallet: async () => { provisioningCalls++; return address; } });
+  const first = await sync.execute("token");
+  const second = await sync.execute("token");
+  expect(first.user.id).toBe(second.user.id);
+  expect(first.wallet.id).toBe(second.wallet.id);
+  valid = false;
+  await expect(sync.execute("invalid")).rejects.toBeInstanceOf(InvalidSessionError);
+  expect(provisioningCalls).toBe(2);
 });

@@ -1,5 +1,5 @@
-import { normalizeEthereumAddress } from "../domain/identity";
-import type { IdentityRepository } from "./identity-repository";
+import { normalizeEthereumAddress } from "../../domain/identity";
+import type { IdentityRepository } from "../identity-repository";
 
 // Only call with a Privy identity and wallet association verified by the server.
 export class IdentityService {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client";
-import { IdentityService } from "../src/modules/identity/application/identity-service";
+import { IdentityService } from "../src/modules/identity/application/services/identity-service";
 import { PrismaIdentityRepository } from "../src/modules/identity/infrastructure/prisma-identity-repository";
 import { WalletAlreadyLinkedError, normalizeEthereumAddress } from "../src/modules/identity/domain/identity";
 

@@ -1,6 +1,6 @@
-import type { AuthenticationProvider } from "./authentication-provider";
-import type { IdentityService } from "./identity-service";
-import type { WalletProvisioner } from "./wallet-provisioner";
+import type { AuthenticationProvider } from "../authentication-provider";
+import type { IdentityService } from "../services/identity-service";
+import type { WalletProvisioner } from "../wallet-provisioner";
 
 export class SyncSession {
   constructor(private readonly provider: AuthenticationProvider, private readonly identity: IdentityService, private readonly wallet: WalletProvisioner) {}

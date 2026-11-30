@@ -1,11 +1,11 @@
 import { PrivyClient } from "@privy-io/node";
 import { getPrismaClient } from "@/infrastructure/database/prisma";
-import { IdentityService } from "@/modules/identity/application/identity-service";
-import { SyncSession } from "@/modules/identity/application/sync-session";
+import { IdentityService } from "@/modules/identity/application/services/identity-service";
+import { SyncSession } from "@/modules/identity/application/use-cases/sync-session";
 import { PrivyAuthenticationProvider } from "@/modules/identity/infrastructure/privy-authentication-provider";
 import { PrivyWalletProvisioner } from "@/modules/identity/infrastructure/privy-wallet-provisioner";
 import { PrismaIdentityRepository } from "@/modules/identity/infrastructure/prisma-identity-repository";
-import { createSessionHandler } from "@/modules/identity/http/session-handler";
+import { createSessionHandler } from "@/modules/identity/http/controllers/session-controller";
 
 export const runtime = "nodejs";
 
