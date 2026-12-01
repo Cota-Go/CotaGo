@@ -2,7 +2,7 @@ import { usePrivy } from '@privy-io/expo';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { EmailLink, SocialAuth } from '@/components/auth/alternate-auth';
+import { SocialAuth } from '@/components/auth/alternate-auth';
 import { socialProviders } from '@/components/auth/auth-config';
 import { PasskeyLinkAction } from '@/components/passkey-actions';
 
@@ -43,7 +43,7 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      <View style={styles.card}>
+      {!offerPasskey || socialProviders.length > 0 ? <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.cardTitle}>Outras opções de acesso</Text>
         <Text style={styles.text}>Vincule outro acesso à mesma conta e carteira.</Text>
         <Pressable
@@ -61,11 +61,10 @@ export default function HomeScreen() {
               <Text style={styles.text}>{hasPasskey ? 'Sua conta já possui uma chave de acesso. Se precisar, você pode adicionar outra.' : 'Crie uma chave de acesso para usar o desbloqueio do aparelho.'}</Text>
               <PasskeyLinkAction hasPasskey={hasPasskey} onLinked={setLinkedPasskeyUserId} />
             </> : null}
-            <EmailLink />
             <SocialAuth providers={socialProviders} mode="link" />
           </View>
         ) : null}
-      </View>
+      </View> : null}
 
       <Pressable
         accessibilityRole="button"
