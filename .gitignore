@@ -1,5 +1,9 @@
-# Instruções locais da área de trabalho
-/AGENTS.md
+# Instruções e configurações locais dos agentes
+**/AGENTS.md
+**/.agents/
+**/.claude/
+**/.codex/
+skills-lock.json
 **/node_modules/
 **/.next/
 **/.env

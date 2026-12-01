@@ -4,6 +4,25 @@ import { ActivityIndicator, Button, ScrollView, StyleSheet, Text, TextInput, Vie
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
+// Apenas códigos conhecidos são exibidos durante o desenvolvimento; erros brutos
+// podem conter dados pessoais e não devem ser enviados aos logs.
+function reportEmailAuthError(error: unknown) {
+  if (!__DEV__) return;
+  const known = ['invalid_native_app_id', 'invalid_client_id', 'invalid_origin', 'rate_limit', 'invalid_app_id', 'email_auth_disabled'];
+  const candidates: string[] = [];
+  if (error && typeof error === 'object') {
+    const value = error as { code?: unknown; type?: unknown; message?: unknown; status?: unknown; error?: { code?: unknown } };
+    for (const candidate of [value.code, value.type, value.message, value.error?.code]) {
+      if (typeof candidate === 'string') candidates.push(candidate.toLowerCase());
+    }
+    const code = known.find((item) => candidates.some((candidate) => candidate.includes(item)));
+    const status = typeof value.status === 'number' && value.status >= 400 && value.status <= 599 ? value.status : undefined;
+    console.warn('[Privy] Falha no envio do código:', code ?? 'causa não identificada', status ? `HTTP ${status}` : '');
+    return;
+  }
+  console.warn('[Privy] Falha no envio do código: causa não identificada');
+}
+
 export function AuthGate({ children }: { children: ReactNode }) {
   const { user } = usePrivy();
   return <AuthGateContent key={user?.id ?? 'anonymous'}>{children}</AuthGateContent>;
@@ -70,8 +89,12 @@ function AuthGateContent({ children }: { children: ReactNode }) {
           <Button title="Trocar e-mail" disabled={busy} onPress={() => { setCodeSent(false); setCode(''); setMessage(''); }} />
         </> : <Button title="Enviar código" disabled={busy || !email.trim()} onPress={async () => {
           setBusy(true); setMessage('');
-          try { await sendCode({ email: email.trim() }); setCodeSent(true); }
-          catch { setMessage('Não foi possível enviar o código. Verifique o e-mail e tente novamente.'); }
+          try {
+            const result = await sendCode({ email: email.trim() });
+            if (!result.success) throw new Error('Envio não confirmado');
+            setCodeSent(true);
+          }
+          catch (error) { reportEmailAuthError(error); setMessage('Não foi possível enviar o código. Verifique sua conexão e tente novamente.'); }
           finally { setBusy(false); }
         }} />}
       </> : <>
