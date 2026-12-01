@@ -5,6 +5,28 @@ import { Button, StyleSheet, Text, View } from 'react-native';
 
 type ActionProps = { disabled?: boolean };
 
+// Native errors may contain account data. Only classify fixed, known markers.
+function passkeyFailure(error: unknown, action: 'criar' | 'entrar'): string {
+  const markers = ['UserCancelled', 'Interrupted', 'NotConfigured', 'NotSupported', 'NoCredentials', 'SecurityError', 'NotAllowedError', 'invalid_native_app_id', 'invalid_client_id', 'invalid_origin', 'rate_limit'] as const;
+  let marker: typeof markers[number] | undefined;
+  let status: number | undefined;
+  let current: unknown = error;
+  for (let depth = 0; depth < 3 && current && typeof current === 'object'; depth++) {
+    const value = current as { name?: unknown; message?: unknown; code?: unknown; status?: unknown; cause?: unknown };
+    const fields = [value.name, value.message, value.code].filter((field): field is string => typeof field === 'string');
+    marker ??= markers.find((item) => fields.some((field) => field.toLowerCase().includes(item.toLowerCase())));
+    if (typeof value.status === 'number' && value.status >= 400 && value.status <= 599) status = value.status;
+    current = value.cause;
+  }
+  if (__DEV__) console.warn('[Privy] Passkey:', action, marker ?? 'causa não identificada', status ? `HTTP ${status}` : '');
+  if (marker === 'UserCancelled') return 'Operação cancelada. Você pode tentar novamente.';
+  if (marker === 'NoCredentials') return 'Nenhuma chave encontrada. Entre com seu e-mail e crie uma chave de acesso nesta conta.';
+  if (marker === 'NotSupported' || marker === 'NotConfigured') return 'Confira se o bloqueio de tela e o gerenciador de senhas estão configurados no aparelho. Você também pode usar seu e-mail.';
+  return action === 'criar'
+    ? 'Não foi possível criar a chave de acesso. Você pode continuar usando seu e-mail e tentar novamente.'
+    : 'Não foi possível entrar com a chave de acesso. Você pode usar seu e-mail.';
+}
+
 // Passkeys require an HTTPS origin hosting the app's association files.
 function configuredRelyingParty(): string | null {
   const value = process.env.EXPO_PUBLIC_PRIVY_PASSKEY_RP?.trim();
@@ -39,8 +61,8 @@ function PasskeyAuthContent({ relyingParty, disabled }: ActionProps & { relyingP
     try {
       const result = await loginWithPasskey({ relyingParty });
       if (!result) throw new Error('Passkey authentication was not completed');
-    } catch {
-      setError('Não foi possível concluir o acesso com chave de acesso. Tente novamente.');
+    } catch (error) {
+      setError(passkeyFailure(error, 'entrar'));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -50,6 +72,7 @@ function PasskeyAuthContent({ relyingParty, disabled }: ActionProps & { relyingP
   return (
     <View style={styles.group}>
       <Button title={busy ? 'Aguarde...' : 'Entrar com chave de acesso'} disabled={disabled || busy || !!user} onPress={() => void submit()} />
+      <Text style={styles.text}>Já criou uma chave nesta conta? Use o desbloqueio do aparelho para entrar.</Text>
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     </View>
   );
@@ -57,7 +80,9 @@ function PasskeyAuthContent({ relyingParty, disabled }: ActionProps & { relyingP
 
 export function PasskeyLinkAction({ disabled }: ActionProps) {
   const relyingParty = configuredRelyingParty();
-  if (!relyingParty || process.env.EXPO_OS === 'web') return null;
+  if (!relyingParty || process.env.EXPO_OS === 'web') {
+    return <Text style={styles.text}>A chave de acesso está indisponível neste ambiente. Continue usando seu e-mail.</Text>;
+  }
   return <PasskeyLinkContent relyingParty={relyingParty} disabled={disabled} />;
 }
 
@@ -79,9 +104,9 @@ function PasskeyLinkContent({ relyingParty, disabled }: ActionProps & { relyingP
       const result = await linkWithPasskey({ relyingParty });
       if (!result || result.id !== user.id) throw new Error('Passkey link was not confirmed');
       setMessage('Chave de acesso vinculada à sua conta.');
-    } catch {
+    } catch (error) {
       setError(true);
-      setMessage('Não foi possível vincular a chave de acesso. Tente novamente.');
+      setMessage(passkeyFailure(error, 'criar'));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -91,8 +116,7 @@ function PasskeyLinkContent({ relyingParty, disabled }: ActionProps & { relyingP
   if (!user) return null;
   return (
     <View style={styles.group}>
-      <Text style={styles.text}>Use uma chave de acesso para entrar nesta mesma conta em seus próximos acessos.</Text>
-      <Button title={busy ? 'Aguarde...' : 'Vincular chave de acesso'} disabled={disabled || busy} onPress={() => void submit()} />
+      <Button title={busy ? 'Aguarde...' : 'Criar chave de acesso'} disabled={disabled || busy} onPress={() => void submit()} />
       {message ? <Text accessibilityRole={error ? 'alert' : 'text'} style={error ? styles.error : styles.text}>{message}</Text> : null}
     </View>
   );
