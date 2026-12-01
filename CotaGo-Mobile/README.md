@@ -20,6 +20,8 @@ Passkey pode usar digital, rosto ou outro desbloqueio permitido pelo sistema; n�
 
 O APK de desenvolvimento do build EAS `bf521973-cbac-41d9-a1b1-4ca85f6b6097` foi configurado com o pacote `com.cotagosteam.cotago`. Seu certificado público contém a impressão SHA-256 `D0:8E:0D:94:36:43:8E:9D:75:40:18:42:87:D5:71:25:18:3D:48:A0:43:B3:BA:FD:E1:97:20:F5:1F:89:19:C1`. Confirme pacote e certificado para cada novo build e use configurações próprias para DEV e DEMO; a leitura do certificado não verificou a integridade completa do APK.
 
+O site estático DEV no Render publica essa associação em `https://cotago-passkeys-dev.onrender.com/.well-known/assetlinks.json`. Ele acompanha a branch `develop` e não hospeda o aplicativo nem a API. Para testá-lo, use `EXPO_PUBLIC_PRIVY_PASSKEY_RP=https://cotago-passkeys-dev.onrender.com` no ambiente local, habilite passkeys no Privy DEV e registre a impressão do certificado em **App settings > Basics > Advanced > Android key hashes**. O domínio e o certificado de DEV não devem ser reutilizados sem revisão no ambiente DEMO.
+
 ## Build e verificações
 
 - `npm run lint`: verificação estática.

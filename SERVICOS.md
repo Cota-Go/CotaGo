@@ -7,6 +7,7 @@ Links públicos de acesso. Não registrar tokens, URLs com chave, senhas ou stri
 | GitHub | Código | https://github.com/Cota-Go/CotaGo-backend | Remoto configurado na raiz; separação dos repositórios pendente. |
 | Neon | PostgreSQL remoto | https://console.neon.tech/ | Projeto vinculado; destino DEV/DEMO ainda não confirmado. |
 | Render | Hospedagem futura das APIs | https://dashboard.render.com/ | Serviços e URLs ainda não confirmados. |
+| Render — passkeys DEV | Associação Android pública | https://cotago-passkeys-dev.onrender.com/.well-known/assetlinks.json | Site estático gratuito, criado a partir de `develop`; publica somente a associação Android do APK DEV. Não é a API. |
 | Expo / EAS | Desenvolvimento e builds Android | https://expo.dev/ | Aplicativo presente; builds e perfis ainda não confirmados. |
 | Privy | Login e carteira | https://dashboard.privy.io/ | Integração ainda não configurada no backend. |
 | Alchemy | RPC para Base Sepolia | https://dashboard.alchemy.com/ | Chaves e ambientes ainda não confirmados. |

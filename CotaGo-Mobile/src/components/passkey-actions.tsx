@@ -1,8 +1,8 @@
 import { usePrivy } from '@privy-io/expo';
+import { useLinkWithPasskey, useLoginWithPasskey } from '@privy-io/expo/passkey';
 import { useRef, useState } from 'react';
 import { Button, StyleSheet, Text, View } from 'react-native';
 
-type PasskeySdk = typeof import('@privy-io/expo/passkey');
 type ActionProps = { disabled?: boolean };
 
 // Passkeys require an HTTPS origin hosting the app's association files.
@@ -18,29 +18,15 @@ function configuredRelyingParty(): string | null {
   }
 }
 
-// Load the native module only when configured. Older development builds may not
-// include react-native-passkeys; those builds must keep the existing login usable.
-function loadPasskeySdk(): PasskeySdk | null {
-  if (process.env.EXPO_OS === 'web') return null;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports -- avoid loading a missing native module before passkeys are configured
-    return require('@privy-io/expo/passkey') as PasskeySdk;
-  } catch {
-    return null;
-  }
-}
-
 export function PasskeyAuthActions({ disabled }: ActionProps) {
   const relyingParty = configuredRelyingParty();
-  if (!relyingParty) return null;
-  const sdk = loadPasskeySdk();
-  if (!sdk) return null;
-  return <PasskeyAuthContent sdk={sdk} relyingParty={relyingParty} disabled={disabled} />;
+  if (!relyingParty || process.env.EXPO_OS === 'web') return null;
+  return <PasskeyAuthContent relyingParty={relyingParty} disabled={disabled} />;
 }
 
-function PasskeyAuthContent({ sdk, relyingParty, disabled }: ActionProps & { sdk: PasskeySdk; relyingParty: string }) {
+function PasskeyAuthContent({ relyingParty, disabled }: ActionProps & { relyingParty: string }) {
   const { user } = usePrivy();
-  const { loginWithPasskey } = sdk.useLoginWithPasskey();
+  const { loginWithPasskey } = useLoginWithPasskey();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = useRef(false);
@@ -71,15 +57,13 @@ function PasskeyAuthContent({ sdk, relyingParty, disabled }: ActionProps & { sdk
 
 export function PasskeyLinkAction({ disabled }: ActionProps) {
   const relyingParty = configuredRelyingParty();
-  if (!relyingParty) return null;
-  const sdk = loadPasskeySdk();
-  if (!sdk) return null;
-  return <PasskeyLinkContent sdk={sdk} relyingParty={relyingParty} disabled={disabled} />;
+  if (!relyingParty || process.env.EXPO_OS === 'web') return null;
+  return <PasskeyLinkContent relyingParty={relyingParty} disabled={disabled} />;
 }
 
-function PasskeyLinkContent({ sdk, relyingParty, disabled }: ActionProps & { sdk: PasskeySdk; relyingParty: string }) {
+function PasskeyLinkContent({ relyingParty, disabled }: ActionProps & { relyingParty: string }) {
   const { user } = usePrivy();
-  const { linkWithPasskey } = sdk.useLinkWithPasskey();
+  const { linkWithPasskey } = useLinkWithPasskey();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
