@@ -10,7 +10,8 @@ export default function HomeScreen() {
   const { logout, user } = usePrivy();
   const [managingAccess, setManagingAccess] = useState(false);
   const [deferredPasskey, setDeferredPasskey] = useState(false);
-  const hasPasskey = user?.linked_accounts.some((account) => account.type === 'passkey') ?? false;
+  const [linkedPasskeyUserId, setLinkedPasskeyUserId] = useState<string | null>(null);
+  const hasPasskey = !!user && (user.linked_accounts.some((account) => account.type === 'passkey') || linkedPasskeyUserId === user.id);
   const offerPasskey = !hasPasskey && !deferredPasskey;
 
   return (
@@ -21,6 +22,10 @@ export default function HomeScreen() {
         <Text style={styles.text}>Sua conta está pronta. Em breve, você poderá consultar seus investimentos aqui.</Text>
       </View>
 
+      {user && linkedPasskeyUserId === user.id ? (
+        <Text accessibilityRole="alert" style={styles.text}>Chave de acesso vinculada à sua conta.</Text>
+      ) : null}
+
       {offerPasskey ? (
         <View style={styles.card}>
           <Text accessibilityRole="header" style={styles.cardTitle}>Quer criar uma chave de acesso?</Text>
@@ -28,7 +33,7 @@ export default function HomeScreen() {
             Entre nas próximas vezes com o desbloqueio do aparelho, como digital, reconhecimento facial ou PIN.
             Seu aparelho vai mostrar as opções disponíveis. Você pode continuar usando seu e-mail.
           </Text>
-          <PasskeyLinkAction />
+          <PasskeyLinkAction onLinked={setLinkedPasskeyUserId} />
           <Pressable
             accessibilityRole="button"
             onPress={() => setDeferredPasskey(true)}
@@ -53,8 +58,8 @@ export default function HomeScreen() {
         {managingAccess ? (
           <View style={styles.accessOptions}>
             {!offerPasskey ? <>
-              <Text style={styles.text}>Crie uma chave de acesso para usar o desbloqueio do aparelho.</Text>
-              <PasskeyLinkAction />
+              <Text style={styles.text}>{hasPasskey ? 'Sua conta já possui uma chave de acesso. Se precisar, você pode adicionar outra.' : 'Crie uma chave de acesso para usar o desbloqueio do aparelho.'}</Text>
+              <PasskeyLinkAction hasPasskey={hasPasskey} onLinked={setLinkedPasskeyUserId} />
             </> : null}
             <EmailLink />
             <SocialAuth providers={socialProviders} mode="link" />

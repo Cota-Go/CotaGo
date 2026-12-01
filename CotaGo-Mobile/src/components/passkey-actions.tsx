@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { Button, StyleSheet, Text, View } from 'react-native';
 
 type ActionProps = { disabled?: boolean };
+type LinkActionProps = ActionProps & { onLinked?: (userId: string) => void; hasPasskey?: boolean };
 
 // Native errors may contain account data. Only classify fixed, known markers.
 function passkeyFailure(error: unknown, action: 'criar' | 'entrar'): string {
@@ -78,15 +79,15 @@ function PasskeyAuthContent({ relyingParty, disabled }: ActionProps & { relyingP
   );
 }
 
-export function PasskeyLinkAction({ disabled }: ActionProps) {
+export function PasskeyLinkAction({ disabled, onLinked, hasPasskey }: LinkActionProps) {
   const relyingParty = configuredRelyingParty();
   if (!relyingParty || process.env.EXPO_OS === 'web') {
     return <Text style={styles.text}>A chave de acesso está indisponível neste ambiente. Continue usando seu e-mail.</Text>;
   }
-  return <PasskeyLinkContent relyingParty={relyingParty} disabled={disabled} />;
+  return <PasskeyLinkContent relyingParty={relyingParty} disabled={disabled} onLinked={onLinked} hasPasskey={hasPasskey} />;
 }
 
-function PasskeyLinkContent({ relyingParty, disabled }: ActionProps & { relyingParty: string }) {
+function PasskeyLinkContent({ relyingParty, disabled, onLinked, hasPasskey }: LinkActionProps & { relyingParty: string }) {
   const { user } = usePrivy();
   const { linkWithPasskey } = useLinkWithPasskey();
   const [busy, setBusy] = useState(false);
@@ -104,6 +105,7 @@ function PasskeyLinkContent({ relyingParty, disabled }: ActionProps & { relyingP
       const result = await linkWithPasskey({ relyingParty });
       if (!result || result.id !== user.id) throw new Error('Passkey link was not confirmed');
       setMessage('Chave de acesso vinculada à sua conta.');
+      onLinked?.(result.id);
     } catch (error) {
       setError(true);
       setMessage(passkeyFailure(error, 'criar'));
@@ -116,7 +118,7 @@ function PasskeyLinkContent({ relyingParty, disabled }: ActionProps & { relyingP
   if (!user) return null;
   return (
     <View style={styles.group}>
-      <Button title={busy ? 'Aguarde...' : 'Criar chave de acesso'} disabled={disabled || busy} onPress={() => void submit()} />
+      <Button title={busy ? 'Aguarde...' : hasPasskey ? 'Adicionar outra chave' : 'Criar chave de acesso'} disabled={disabled || busy} onPress={() => void submit()} />
       {message ? <Text accessibilityRole={error ? 'alert' : 'text'} style={error ? styles.error : styles.text}>{message}</Text> : null}
     </View>
   );
