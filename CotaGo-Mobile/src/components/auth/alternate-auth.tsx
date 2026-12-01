@@ -1,4 +1,4 @@
-import { useLinkEmail, useLinkSMS, useLinkWithOAuth, useLoginWithOAuth, useLoginWithSMS, usePrivy } from '@privy-io/expo';
+import { useLinkEmail, useLinkWithOAuth, useLoginWithOAuth, usePrivy } from '@privy-io/expo';
 import { useState } from 'react';
 import { ActivityIndicator, Button, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -54,75 +54,6 @@ export function EmailLink() {
         <Button title="Vincular e-mail" disabled={busy || !code.trim()} onPress={() => void verify()} />
         <Button title="Trocar e-mail" disabled={busy} onPress={() => { setSent(false); setCode(''); setMessage(''); }} />
       </> : <Button title="Enviar código por e-mail" disabled={busy || !email.trim()} onPress={() => void send()} />}
-      {busy ? <ActivityIndicator /> : null}
-      {message ? <Text accessibilityRole="alert" style={styles.message}>{message}</Text> : null}
-    </View>
-  );
-}
-
-// These components must only be enabled after the corresponding methods are
-// configured for the current Privy app and environment.
-export function SmsAuth({ enabled, mode }: { enabled: boolean; mode: AuthMode }) {
-  const login = useLoginWithSMS();
-  const link = useLinkSMS();
-  const { user: currentUser } = usePrivy();
-  const [phone, setPhone] = useState('');
-  const [code, setCode] = useState('');
-  const [sent, setSent] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-
-  if (!enabled) return null;
-
-  async function send() {
-    const number = phone.trim();
-    if (!/^\+[1-9]\d{7,14}$/.test(number)) {
-      setMessage('Informe o telefone com código do país, por exemplo +5511999999999.');
-      return;
-    }
-    setBusy(true);
-    setMessage('');
-    try {
-      const result = await (mode === 'link' ? link.sendCode({ phone: number }) : login.sendCode({ phone: number }));
-      if (!result.success) throw new Error('SMS não enviado');
-      setSent(true);
-    } catch {
-      setMessage('Não foi possível enviar o código por SMS. Confira o número e tente novamente.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function verify() {
-    setBusy(true);
-    setMessage('');
-    try {
-      const credentials = { phone: phone.trim(), code: code.trim() };
-      const user = mode === 'link'
-        ? await link.linkWithCode(credentials)
-        : await login.loginWithCode(credentials);
-      if (!user || (mode === 'link' && (!currentUser || user.id !== currentUser.id))) throw new Error('Código não confirmado');
-      setCode('');
-      if (mode === 'link') setMessage('Telefone vinculado à sua conta.');
-    } catch {
-      setMessage(mode === 'link'
-        ? 'Não foi possível vincular o telefone. Confira o código e tente novamente.'
-        : 'Não foi possível confirmar o código. Confira-o e tente novamente.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <View style={styles.section}>
-      <Text style={styles.label}>Telefone com código do país</Text>
-      <TextInput accessibilityLabel="Telefone com código do país" style={styles.input} value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" editable={!busy && !sent} placeholder="+5511999999999" />
-      {sent ? <>
-        <Text style={styles.label}>Código recebido por SMS</Text>
-        <TextInput accessibilityLabel="Código recebido por SMS" style={styles.input} value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" editable={!busy} />
-        <Button title={mode === 'link' ? 'Vincular telefone' : 'Confirmar código'} disabled={busy || !code.trim()} onPress={() => void verify()} />
-        <Button title="Trocar telefone" disabled={busy} onPress={() => { setSent(false); setCode(''); setMessage(''); }} />
-      </> : <Button title="Enviar código por SMS" disabled={busy || !phone.trim()} onPress={() => void send()} />}
       {busy ? <ActivityIndicator /> : null}
       {message ? <Text accessibilityRole="alert" style={styles.message}>{message}</Text> : null}
     </View>

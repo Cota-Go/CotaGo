@@ -11,12 +11,12 @@ Aplicativo Android da prova de conceito de cotas tokenizadas. O acesso usa o SDK
 
 ## Acesso e vinculação
 
-- O primeiro acesso confirmado por código de e-mail ou SMS pode criar a conta no Privy; o backend sincroniza a identidade verificada e a carteira. A confirmação de SMS exige habilitar o método no app Privy DEV e definir `EXPO_PUBLIC_PRIVY_ENABLE_SMS=true`. Informe o telefone em formato internacional, por exemplo `+55` seguido pelo DDD e número.
+- O primeiro acesso confirmado por código de e-mail pode criar a conta no Privy; o backend sincroniza a identidade verificada e a carteira. O login por SMS está fora do escopo atual; sua eventual ativação depende de cobertura para o Brasil e configuração compatível no Privy.
 - Em **Gerenciar opções de acesso**, vincule outros métodos enquanto estiver na conta existente. Entrar diretamente com outro método ainda não vinculado pode criar outra identidade e carteira; não unimos contas automaticamente por e-mail.
 - Para passkeys no Android, habilite o método no Privy e defina `EXPO_PUBLIC_PRIVY_PASSKEY_RP` como a origem HTTPS que hospeda `/.well-known/assetlinks.json`. Associe o identificador Android e a impressão SHA-256 do certificado do build nesse arquivo e no painel do Privy. Confirme que o development build contém os módulos nativos necessários e gere outro build se preciso. Sem origem configurada, as opções de passkey ficam ocultas. [Instruções do Privy](https://docs.privy.io/basics/react-native/advanced/setup-passkeys).
 - É possível habilitar provedores sociais configurados no Privy por `EXPO_PUBLIC_PRIVY_SOCIAL_PROVIDERS`, com valores separados por vírgula: `google`, `apple`, `twitter`. Configure também o esquema `cotagomobile` como URL scheme permitido no client Privy. Esses provedores ainda não foram validados neste aplicativo. [OAuth no React Native](https://docs.privy.io/authentication/user-authentication/login-methods/oauth#react-native).
 
-Passkey pode usar digital, rosto ou outro desbloqueio permitido pelo sistema; não garante autenticação multifator por si só. Se o login por código continuar ativo, o acesso ao e-mail ou telefone continua sendo uma alternativa. A autorização de uma transação pelo investidor é uma etapa separada.
+Passkey pode usar digital, rosto ou outro desbloqueio permitido pelo sistema; não garante autenticação multifator por si só. O acesso por código de e-mail continua sendo uma alternativa. A autorização de uma transação pelo investidor é uma etapa separada.
 
 O APK de desenvolvimento do build EAS `bf521973-cbac-41d9-a1b1-4ca85f6b6097` foi configurado com o pacote `com.cotagosteam.cotago`. Seu certificado público contém a impressão SHA-256 `D0:8E:0D:94:36:43:8E:9D:75:40:18:42:87:D5:71:25:18:3D:48:A0:43:B3:BA:FD:E1:97:20:F5:1F:89:19:C1`. Confirme pacote e certificado para cada novo build e use configurações próprias para DEV e DEMO; a leitura do certificado não verificou a integridade completa do APK.
 

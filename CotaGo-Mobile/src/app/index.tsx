@@ -1,8 +1,8 @@
 import { usePrivy } from '@privy-io/expo';
 import { useState } from 'react';
 import { Button, ScrollView, StyleSheet, Text } from 'react-native';
-import { EmailLink, SmsAuth, SocialAuth } from '@/components/auth/alternate-auth';
-import { smsEnabled, socialProviders } from '@/components/auth/auth-config';
+import { EmailLink, SocialAuth } from '@/components/auth/alternate-auth';
+import { socialProviders } from '@/components/auth/auth-config';
 import { PasskeyLinkAction } from '@/components/passkey-actions';
 
 export default function HomeScreen() {
@@ -17,7 +17,6 @@ export default function HomeScreen() {
         <Text style={styles.text}>Vincule outros acessos aqui para continuar usando esta mesma conta e carteira.</Text>
         <PasskeyLinkAction />
         <EmailLink />
-        <SmsAuth enabled={smsEnabled} mode="link" />
         <SocialAuth providers={socialProviders} mode="link" />
       </> : null}
       <Button title="Sair da conta" onPress={() => void logout()} />

@@ -1,8 +1,8 @@
 import { useLoginWithEmail, usePrivy } from '@privy-io/expo';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Button, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SmsAuth, SocialAuth } from '@/components/auth/alternate-auth';
-import { smsEnabled, socialProviders } from '@/components/auth/auth-config';
+import { SocialAuth } from '@/components/auth/alternate-auth';
+import { socialProviders } from '@/components/auth/auth-config';
 import { PasskeyAuthActions } from '@/components/passkey-actions';
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
@@ -39,7 +39,6 @@ function AuthGateContent({ children }: { children: ReactNode }) {
   const [codeSent, setCodeSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [method, setMethod] = useState<'email' | 'sms'>('email');
   const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
   const autoSyncAttempted = useRef(false);
 
@@ -79,8 +78,6 @@ function AuthGateContent({ children }: { children: ReactNode }) {
       {privyError ? <Text accessibilityRole="alert" style={styles.error}>Não foi possível conectar. Verifique sua internet e tente novamente.</Text> : null}
       {message ? <Text accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
       {!user ? <>
-        {smsEnabled ? <Button title={method === 'email' ? 'Usar telefone' : 'Usar e-mail'} disabled={busy} onPress={() => { setMethod(method === 'email' ? 'sms' : 'email'); setCodeSent(false); setCode(''); setMessage(''); }} /> : null}
-        {method === 'email' ? <>
         <Text style={styles.label}>E-mail</Text>
         <TextInput accessibilityLabel="E-mail" style={styles.input} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" editable={!busy && !codeSent} />
         {codeSent ? <>
@@ -103,10 +100,9 @@ function AuthGateContent({ children }: { children: ReactNode }) {
           catch (error) { reportEmailAuthError(error); setMessage('Não foi possível enviar o código. Verifique sua conexão e tente novamente.'); }
           finally { setBusy(false); }
         }} />}
-        </> : <SmsAuth enabled={smsEnabled} mode="auth" />}
         <PasskeyAuthActions disabled={busy} />
         <SocialAuth providers={socialProviders} mode="auth" />
-        {(smsEnabled || socialProviders.length > 0) ? <Text style={styles.text}>Já possui uma conta? Entre pelo método usado antes e vincule os outros métodos nela.</Text> : null}
+        {socialProviders.length > 0 ? <Text style={styles.text}>Já possui uma conta? Entre pelo método usado antes e vincule os outros métodos nela.</Text> : null}
       </> : <>
         {busy ? <ActivityIndicator /> : <Button title="Tentar novamente" onPress={() => void sync()} />}
         <Button title="Sair" onPress={() => { setSyncedUserId(null); void logout(); }} />
