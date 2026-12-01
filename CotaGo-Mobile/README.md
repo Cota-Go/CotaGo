@@ -1,68 +1,30 @@
 # CotaGo Mobile
 
-O login usa código enviado por e-mail pelo Privy e solicita a criação automática da carteira Ethereum integrada. Após o login, o app envia apenas o token ao backend; a API valida a sessão e consulta o Privy para associar a carteira. Não armazenamos senhas no aplicativo ou no banco do backend.
+Aplicativo Android da prova de conceito de cotas tokenizadas. O acesso usa o SDK nativo do Privy; a API Next.js valida o token, cria ou recupera a carteira integrada e associa a carteira ao usuário. Não guardamos senhas nem chaves privadas do investidor no backend.
 
-Para DEV, copie `.env.example` para `.env.local` e configure `EXPO_PUBLIC_PRIVY_APP_ID`, `EXPO_PUBLIC_PRIVY_CLIENT_ID` e `EXPO_PUBLIC_API_URL`. Os IDs devem pertencer à mesma aplicação Privy DEV usada pelo backend. Nunca coloque App Secret ou chave privada em variáveis `EXPO_PUBLIC_*`.
+## Desenvolvimento local
 
-O Privy precisa de módulos nativos e não roda no Expo Go. Configure o identificador Android e os valores públicos no ambiente EAS DEV e gere um development build Android com `npx eas-cli@latest build --platform android --profile development`. O perfil `preview` gera APK para distribuição interna e deve usar credenciais DEMO separadas. Nenhum APK foi gerado ou testado ainda.
+1. Instale as dependências com `npm install` e copie `.env.example` para `.env.local`.
+2. Configure `EXPO_PUBLIC_PRIVY_APP_ID`, `EXPO_PUBLIC_PRIVY_CLIENT_ID` e `EXPO_PUBLIC_API_URL` para o ambiente DEV. IDs e opções `EXPO_PUBLIC_*` são públicos e entram no aplicativo: nunca coloque App Secret, tokens ou chaves privadas neles.
+3. Inicie o backend local conforme o README da raiz. Em um Android físico, `localhost` aponta para o próprio celular: use um endereço acessível do computador. Prefira HTTPS; HTTP local de desenvolvimento envia o token sem criptografia e depende da configuração nativa do build e de uma rede confiável.
+4. No diretório mobile, execute `npm start` e abra o development build. O SDK do Privy requer módulos nativos e não funciona no Expo Go. Um development build Android foi testado com login por e-mail e sincronização local; os novos métodos abaixo ainda precisam de teste no aparelho.
 
-Para um aparelho Android, use um endereço HTTPS acessível para `EXPO_PUBLIC_API_URL`. `localhost` no celular não aponta para o computador. HTTP em rede local exige configuração de tráfego sem criptografia no build Android; ela não está habilitada aqui. Não envie tokens por HTTP em redes não confiáveis.
+## Acesso e vinculação
 
-O npm usa `legacy-peer-deps` neste projeto por conflito entre os peers opcionais de `permissionless`/`ox` do Privy e o `viem` existente. Essa configuração permite instalar, mas não comprova compatibilidade nativa; execute `expo-doctor` e teste o development build no Android antes de considerar o fluxo validado.
+- O primeiro acesso confirmado por código de e-mail ou SMS pode criar a conta no Privy; o backend sincroniza a identidade verificada e a carteira. A confirmação de SMS exige habilitar o método no app Privy DEV e definir `EXPO_PUBLIC_PRIVY_ENABLE_SMS=true`. Informe o telefone em formato internacional, por exemplo `+55` seguido pelo DDD e número.
+- Em **Gerenciar opções de acesso**, vincule outros métodos enquanto estiver na conta existente. Entrar diretamente com outro método ainda não vinculado pode criar outra identidade e carteira; não unimos contas automaticamente por e-mail.
+- Para passkeys no Android, habilite o método no Privy e defina `EXPO_PUBLIC_PRIVY_PASSKEY_RP` como a origem HTTPS que hospeda `/.well-known/assetlinks.json`. Associe o identificador Android e a impressão SHA-256 do certificado do build nesse arquivo e no painel do Privy. Confirme que o development build contém os módulos nativos necessários e gere outro build se preciso. Sem origem configurada, as opções de passkey ficam ocultas. [Instruções do Privy](https://docs.privy.io/basics/react-native/advanced/setup-passkeys).
+- É possível habilitar provedores sociais configurados no Privy por `EXPO_PUBLIC_PRIVY_SOCIAL_PROVIDERS`, com valores separados por vírgula: `google`, `apple`, `twitter`. Configure também o esquema `cotagomobile` como URL scheme permitido no client Privy. Esses provedores ainda não foram validados neste aplicativo. [OAuth no React Native](https://docs.privy.io/authentication/user-authentication/login-methods/oauth#react-native).
 
-## Estrutura inicial Expo
+Passkey pode usar digital, rosto ou outro desbloqueio permitido pelo sistema; não garante autenticação multifator por si só. Se o login por código continuar ativo, o acesso ao e-mail ou telefone continua sendo uma alternativa. A autorização de uma transação pelo investidor é uma etapa separada.
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+O APK de desenvolvimento do build EAS `bf521973-cbac-41d9-a1b1-4ca85f6b6097` foi configurado com o pacote `com.cotagosteam.cotago`. Seu certificado público contém a impressão SHA-256 `D0:8E:0D:94:36:43:8E:9D:75:40:18:42:87:D5:71:25:18:3D:48:A0:43:B3:BA:FD:E1:97:20:F5:1F:89:19:C1`. Confirme pacote e certificado para cada novo build e use configurações próprias para DEV e DEMO; a leitura do certificado não verificou a integridade completa do APK.
 
-## Get started
+## Build e verificações
 
-1. Install dependencies
+- `npm run lint`: verificação estática.
+- `npx tsc --noEmit`: verificação de tipos.
+- `npx eas-cli@latest build --platform android --profile development`: development build Android.
+- O perfil EAS `preview` destina-se a APK interno e deve usar configuração DEMO separada; o build preview e os novos métodos ainda não foram validados em aparelho físico.
 
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
-
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+O npm usa `legacy-peer-deps` devido a conflitos de dependências transitivas. Isso não comprova compatibilidade nativa: valide cada build e fluxo no Android real.
