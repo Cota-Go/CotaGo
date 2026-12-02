@@ -18,14 +18,14 @@ O preço inicial previsto é de R$ 10 por cota inteira, configurável. A jornada
 | Parte | Situação |
 | --- | --- |
 | Aplicativo Android | Projeto Expo com autenticação Privy, sincronização com a API e tela para testar ordens e pagamento fictício; a nova jornada de pagamento ainda requer validação em aparelho físico. |
-| API | Estrutura Next.js com endpoint de saúde e endpoint de sessão que valida a identidade e recupera ou provisiona a carteira pelo Privy. A integração real ainda precisa ser testada com credenciais DEV. |
+| API | Estrutura Next.js com endpoint de saúde e sessão que valida a identidade e recupera ou provisiona a carteira pelo Privy. O fluxo HTTP local foi testado com conta fictícia do Privy; a jornada no aparelho ainda precisa de validação. |
 | Banco de dados | Schema e migrations Prisma para usuários e carteiras; PostgreSQL local em Docker. A API não armazena senhas nem chaves privadas. |
 | Testes | Testes de identidade, vínculo da carteira e sessão com Jest, incluindo integração com PostgreSQL local e tokens de teste. |
 | Pix simulado | Serviço independente com contas e saldos fictícios, cobrança, transferência e webhook autenticado; a ordem passa a pagamento confirmado após receber o evento. A emissão de cotas ainda não está integrada. |
-| Tokens e recibo | Emissão na Base Sepolia e recibo ainda não implementados. |
+| Tokens e recibo | Contrato de cotas implementado e testado em rede simulada local; publicação na Base Sepolia, integração com a API e recibo ainda não implementados. |
 | Internet Banking e iOS | Fora da prioridade inicial; sem entrega validada. |
 
-Ainda não há demonstração completa, APK validado em aparelho físico ou medição comprovada dos 60 segundos. A autenticação e a criação da carteira ainda precisam ser verificadas com uma aplicação Privy de desenvolvimento configurada.
+Ainda não há demonstração completa, APK validado em aparelho físico ou medição comprovada dos 60 segundos. O controle da carteira pelo usuário ainda precisa ser confirmado no aparelho.
 
 ## Arquitetura
 
@@ -73,4 +73,5 @@ Para reproduzir o login real, também é necessária uma aplicação Privy de de
 - [Backend: arquitetura, migrations e configuração](CotaGo-Backend/README.md)
 - [Simulador Pix fictício](CotaGo-Pix-Simulator/README.md)
 - [Aplicativo mobile](CotaGo-Mobile/README.md)
+- [Contrato de cotas fictícias](packages/contracts/README.md)
 - [Serviços e links do projeto](SERVICOS.md)
