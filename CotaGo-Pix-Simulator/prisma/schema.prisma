@@ -1,0 +1,74 @@
+generator client {
+  provider = "prisma-client"
+  output = "../generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountKind {
+  INVESTOR
+  CUSTODY
+}
+
+enum ChargeStatus {
+  PENDING
+  PAID
+}
+
+model Account {
+  id           String      @id
+  kind         AccountKind
+  balanceCents Int         @map("balance_cents")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  outgoing     Charge[]    @relation("payer")
+  incoming     Charge[]    @relation("recipient")
+  entries      LedgerEntry[]
+
+  @@map("accounts")
+}
+
+model Charge {
+  txid               String       @id @default(uuid()) @db.Uuid
+  externalId         String       @unique @map("external_id")
+  payerAccountId     String       @map("payer_account_id")
+  recipientAccountId String       @map("recipient_account_id")
+  amountCents        Int          @map("amount_cents")
+  status             ChargeStatus @default(PENDING)
+  createdAt          DateTime     @default(now()) @map("created_at")
+  paidAt             DateTime?    @map("paid_at")
+  payer              Account      @relation("payer", fields: [payerAccountId], references: [id], onDelete: Restrict)
+  recipient          Account      @relation("recipient", fields: [recipientAccountId], references: [id], onDelete: Restrict)
+  entries            LedgerEntry[]
+  event              WebhookEvent?
+
+  @@map("charges")
+}
+
+model LedgerEntry {
+  id          String   @id @default(uuid()) @db.Uuid
+  txid        String   @db.Uuid
+  accountId   String   @map("account_id")
+  amountCents Int      @map("amount_cents")
+  createdAt   DateTime @default(now()) @map("created_at")
+  charge      Charge   @relation(fields: [txid], references: [txid], onDelete: Restrict)
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@unique([txid, accountId])
+  @@map("ledger_entries")
+}
+
+model WebhookEvent {
+  eventId     String    @id @map("event_id") @db.Uuid
+  txid        String    @unique @db.Uuid
+  body        String
+  attempts    Int       @default(0)
+  nextAttempt DateTime  @default(now()) @map("next_attempt")
+  deliveredAt DateTime? @map("delivered_at")
+  charge      Charge    @relation(fields: [txid], references: [txid], onDelete: Restrict)
+
+  @@index([deliveredAt, nextAttempt])
+  @@map("webhook_events")
+}

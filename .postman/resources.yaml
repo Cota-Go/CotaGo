@@ -8,6 +8,7 @@ cloudResources:
     ../postman/globals/workspace.globals.yaml: 6f08fe71-d2c1-4b1b-861d-b387fa1df19a
   collections:
     ../postman/collections/CotaGo - API: 60658148-3790aec8-c476-4524-8558-481858b979f0
+    ../postman/collections/CotaGo - Pix fictício e ordens (local): 60658148-c8250e1d-f619-48f1-abcf-640b303caeae
   environments:
     ../postman/environments/CotaGo - Local.environment.yaml: 60658148-9884e95a-d33c-4505-ab34-ae815437cd9c
 

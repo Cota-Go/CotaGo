@@ -1,0 +1,82 @@
+import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
+import { expect, jest, test } from "@jest/globals";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../generated/prisma/client";
+import { Orders } from "../src/modules/investments/application/orders";
+import { PrismaOrders } from "../src/modules/investments/infrastructure/prisma-orders";
+import { PixSimulator } from "../src/modules/investments/infrastructure/pix-simulator";
+import { createOrdersHandler } from "../src/modules/investments/http/orders-controller";
+import { createPixWebhookHandler } from "../src/modules/investments/http/pix-webhook-controller";
+
+// Opt-in: only disposable databases and a simulator started with these test credentials.
+const e2e = process.env.PIX_E2E === "1" ? test : test.skip;
+const apiKey = "test-api-key-0123456789-0123456789";
+const webhookSecret = "test-webhook-secret-0123456789abcdef";
+jest.setTimeout(30000);
+
+e2e("ordem HTTP e simulador real confirmam webhook sem débito duplicado ou saldo negativo", async () => {
+  const url = process.env.TEST_DATABASE_URL;
+  if (url !== "postgresql://cotago_test:cotago_test@127.0.0.1:56432/investments_test") throw new Error("E2E exige banco de testes isolado 56432");
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+  const userId = randomUUID(); const otherId = randomUUID(); const custody = `custody-${randomUUID()}`;
+  await prisma.user.create({ data: { id: userId, privyUserId: `e2e-${userId}` } });
+  const repo = new PrismaOrders(prisma);
+  const orders = new Orders(repo, new PixSimulator("http://127.0.0.1:3101", apiKey, "local"), custody);
+  // The identity provider is deliberately fake; this test does not exercise Privy.
+  const reader = () => ({ execute: async (token: string) => ({ user: { id: token === "owner-test-token" ? userId : otherId } }) });
+  const create = createOrdersHandler(reader, () => orders, "create");
+  const get = createOrdersHandler(reader, () => orders, "get");
+  const pay = createOrdersHandler(reader, () => orders, "pay");
+  const webhook = createPixWebhookHandler(() => repo, () => webhookSecret);
+  let received: { body: string; signature: string } | undefined;
+  let targetOrderId: string | undefined;
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = []; for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    const body = Buffer.concat(chunks).toString("utf8");
+    const headers = new Headers(); for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
+    const request = new Request(`http://127.0.0.1:3100${req.url}`, { method: req.method, headers, ...(body ? { body } : {}) });
+    let response: Response;
+    const match = /^\/api\/orders\/([^/]+)(\/pay)?$/.exec(req.url ?? "");
+    if (req.url === "/api/webhooks/pix") {
+      response = await webhook(request);
+      if (response.status === 200 && targetOrderId && JSON.parse(body).externalId === targetOrderId) received = { body, signature: headers.get("x-pix-signature") ?? "" };
+    }
+    else if (req.url === "/api/orders") response = await create(request);
+    else if (match) response = match[2] ? await pay(request, match[1]) : await get(request, match[1]);
+    else response = new Response(null, { status: 404 });
+    res.writeHead(response.status, { "content-type": "application/json" }); res.end(await response.text());
+  });
+  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(3100, "127.0.0.1", resolve); });
+  const base = "http://127.0.0.1:3100"; const auth = { Authorization: "Bearer owner-test-token", "Content-Type": "application/json" };
+  const account = async (id: string) => (await fetch(`http://127.0.0.1:3101/accounts/${id}`, { headers: { Authorization: `Bearer ${apiKey}` } })).json() as Promise<{ balanceCents: number }>;
+  try {
+    const key = randomUUID();
+    const requestOrder = (quantity: number, orderKey: string) => fetch(`${base}/api/orders`, { method: "POST", headers: { ...auth, "Idempotency-Key": orderKey }, body: JSON.stringify({ quantity }) });
+    const response = await requestOrder(1, key); expect(response.status).toBe(201);
+    const { order } = await response.json() as { order: { id: string; txid: string; status: string } };
+    targetOrderId = order.id;
+    const retry = await (await requestOrder(1, key)).json() as { order: { id: string; txid: string } };
+    expect(retry.order).toMatchObject({ id: order.id, txid: order.txid });
+    expect((await fetch(`${base}/api/orders/${order.id}`, { headers: { Authorization: "Bearer other-test-token" } })).status).toBe(404);
+    const investorId = `investor-${userId}`; const before = await account(investorId); const custodyBefore = await account(custody);
+    expect((await fetch(`${base}/api/orders/${order.id}/pay`, { method: "POST", headers: auth })).status).toBe(200);
+    expect((await fetch(`${base}/api/orders/${order.id}/pay`, { method: "POST", headers: auth })).status).toBe(200);
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline && (!received || (await prisma.investmentOrder.findUniqueOrThrow({ where: { id: order.id } })).status !== "PAYMENT_CONFIRMED")) await new Promise(resolve => setTimeout(resolve, 250));
+    expect((await prisma.investmentOrder.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("PAYMENT_CONFIRMED");
+    expect((await account(investorId)).balanceCents).toBe(before.balanceCents - 1000);
+    expect((await account(custody)).balanceCents).toBe(custodyBefore.balanceCents + 1000);
+    expect(received).toBeDefined();
+    const replay = await fetch(`${base}/api/webhooks/pix`, { method: "POST", headers: { "content-type": "application/json", "x-pix-signature": received!.signature }, body: received!.body });
+    expect(replay.status).toBe(200);
+    expect((await account(investorId)).balanceCents).toBe(before.balanceCents - 1000);
+    const expensive = await (await requestOrder(100, randomUUID())).json() as { order: { id: string } };
+    expect((await fetch(`${base}/api/orders/${expensive.order.id}/pay`, { method: "POST", headers: auth })).status).toBe(409);
+    expect((await account(investorId)).balanceCents).toBe(before.balanceCents - 1000);
+    expect((await prisma.investmentOrder.findUniqueOrThrow({ where: { id: expensive.order.id } })).status).toBe("PENDING_PAYMENT");
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await prisma.$disconnect();
+  }
+});

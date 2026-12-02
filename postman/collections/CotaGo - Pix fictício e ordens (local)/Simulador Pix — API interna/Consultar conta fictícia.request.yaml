@@ -1,0 +1,9 @@
+$kind: http-request
+description: Consulta o saldo em centavos de uma conta fictícia.
+url: "{{pix_base_url}}/accounts/investor-postman"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{pix_api_key}}"
+order: 4000

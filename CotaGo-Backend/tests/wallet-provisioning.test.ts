@@ -9,7 +9,7 @@ test("reserva única, retries com a mesma chave e reconciliação após falha", 
   const url = process.env.TEST_DATABASE_URL;
   if (!url) throw new Error("Configure TEST_DATABASE_URL para o Docker local.");
   const parsed = new URL(url);
-  if (!["localhost", "127.0.0.1"].includes(parsed.hostname) || parsed.port !== "55432" || parsed.pathname !== "/investments") throw new Error("Banco de teste inválido.");
+  if (!["localhost", "127.0.0.1"].includes(parsed.hostname) || !((parsed.port === "55432" && parsed.pathname === "/investments") || (parsed.port === "56432" && parsed.pathname === "/investments_test"))) throw new Error("Banco de teste inválido.");
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
   const id = `test:${randomUUID()}`;
   const address = `0x${"a".repeat(40)}`;
@@ -56,7 +56,7 @@ test("reutiliza chave após falha sem carteira criada", async () => {
   const url = process.env.TEST_DATABASE_URL;
   if (!url) throw new Error("Configure TEST_DATABASE_URL.");
   const parsed = new URL(url);
-  if (!["localhost", "127.0.0.1"].includes(parsed.hostname) || parsed.port !== "55432" || parsed.pathname !== "/investments") throw new Error("Banco de teste inválido.");
+  if (!["localhost", "127.0.0.1"].includes(parsed.hostname) || !((parsed.port === "55432" && parsed.pathname === "/investments") || (parsed.port === "56432" && parsed.pathname === "/investments_test"))) throw new Error("Banco de teste inválido.");
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
   const id = `test:${randomUUID()}`;
   const keys: string[] = [];
@@ -80,7 +80,7 @@ test("não cria carteira com operação incerta após 23 horas", async () => {
   const url = process.env.TEST_DATABASE_URL;
   if (!url) throw new Error("Configure TEST_DATABASE_URL.");
   const parsed = new URL(url);
-  if (!["localhost", "127.0.0.1"].includes(parsed.hostname) || parsed.port !== "55432" || parsed.pathname !== "/investments") throw new Error("Banco de teste inválido.");
+  if (!["localhost", "127.0.0.1"].includes(parsed.hostname) || !((parsed.port === "55432" && parsed.pathname === "/investments") || (parsed.port === "56432" && parsed.pathname === "/investments_test"))) throw new Error("Banco de teste inválido.");
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
   const id = `test:${randomUUID()}`;
   let calls = 0;

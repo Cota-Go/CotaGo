@@ -16,7 +16,7 @@ test("persiste identidade, impede carteira duplicada e preserva ownership", asyn
   const url = process.env.TEST_DATABASE_URL;
   assert.ok(url, "Configure TEST_DATABASE_URL para o PostgreSQL local de teste.");
   const parsed = new URL(url);
-  assert.ok(["localhost", "127.0.0.1"].includes(parsed.hostname) && parsed.port === "55432" && parsed.pathname === "/investments", "O teste só pode usar o banco Docker local de investimentos.");
+  assert.ok(["localhost", "127.0.0.1"].includes(parsed.hostname) && ((parsed.port === "55432" && parsed.pathname === "/investments") || (parsed.port === "56432" && parsed.pathname === "/investments_test")), "O teste só pode usar um banco Docker local de investimentos.");
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
   const repo = new PrismaIdentityRepository(prisma);
   const service = new IdentityService(repo);

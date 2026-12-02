@@ -1,0 +1,9 @@
+$kind: http-request
+description: Consulta a cobrança pelo TXID.
+url: "{{pix_base_url}}/charges/{{pix_txid}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{pix_api_key}}"
+order: 6000

@@ -9,6 +9,12 @@ Aplicativo Android da prova de conceito de cotas tokenizadas. O acesso usa o SDK
 3. Inicie o backend local conforme o README da raiz. Em um Android físico, `localhost` aponta para o próprio celular: use um endereço acessível do computador. Prefira HTTPS; HTTP local de desenvolvimento envia o token sem criptografia e depende da configuração nativa do build e de uma rede confiável.
 4. No diretório mobile, execute `npm start` e abra o development build. O SDK do Privy requer módulos nativos e não funciona no Expo Go. Um development build Android foi testado com login por e-mail e sincronização local; os novos métodos abaixo ainda precisam de teste no aparelho.
 
+## Testar o pagamento fictício no aplicativo
+
+Com o backend e o simulador locais iniciados pelo `npm run dev` na raiz, entre no aplicativo e abra **Carteira**. Escolha a quantidade, gere a cobrança e confira o valor apresentado pela API antes de selecionar **Simular pagamento**. Consulte o status até a confirmação. A cobrança e o saldo são fictícios: não use aplicativo bancário para pagá-la. A confirmação não significa que cotas foram emitidas; essa etapa ainda está pendente.
+
+O aplicativo guarda neste aparelho a intenção de compra por usuário e endereço da API, para poder recuperar a mesma ordem se houver interrupção. Para o Android físico, configure `EXPO_PUBLIC_API_URL` com `http://IP-DO-COMPUTADOR:3000` em `.env.local`, usando uma rede local confiável e o IP acessível do computador. Reinicie o Metro após alterar a variável. Não coloque chaves do simulador ou segredos nessa configuração pública.
+
 ## Acesso e vinculação
 
 - O primeiro acesso confirmado por código de e-mail pode criar a conta no Privy; o backend sincroniza a identidade verificada e a carteira. O login por SMS está fora do escopo atual; sua eventual ativação depende de cobertura para o Brasil e configuração compatível no Privy.

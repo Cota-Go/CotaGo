@@ -2,7 +2,7 @@
   "name": "cotago-backend",
   "private": true,
   "scripts": {
-    "dev": "docker compose up --build api",
+    "dev": "node scripts/ensure-pix-config.mjs && docker compose up --build api pix-simulator",
     "dev:remote": "node scripts/dev.mjs remote",
     "db:up": "docker compose up -d --wait investments-db pix-db",
     "db:down": "docker compose down",
@@ -24,6 +24,9 @@
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
+  },
+  "overrides": {
+    "effect": "^3.22.1"
   },
   "devDependencies": {
     "@swc/jest": "^0.2.39",

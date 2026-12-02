@@ -19,7 +19,7 @@ export default function HomeScreen() {
       <View style={styles.intro}>
         <Text style={styles.eyebrow}>CotaGo</Text>
         <Text accessibilityRole="header" style={styles.title}>Olá! Boas-vindas ao CotaGo.</Text>
-        <Text style={styles.text}>Sua conta está pronta. Em breve, você poderá consultar seus investimentos aqui.</Text>
+        <Text style={styles.text}>Sua conta está pronta. Abra a aba Carteira para simular uma compra de cotas.</Text>
       </View>
 
       {user && linkedPasskeyUserId === user.id ? (

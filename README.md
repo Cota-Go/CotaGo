@@ -17,11 +17,11 @@ O preço inicial previsto é de R$ 10 por cota inteira, configurável. A jornada
 
 | Parte | Situação |
 | --- | --- |
-| Aplicativo Android | Projeto Expo iniciado, com autenticação por e-mail pelo SDK Privy e sincronização com a API; ainda requer credenciais de desenvolvimento e validação em build nativa e dispositivo físico. |
+| Aplicativo Android | Projeto Expo com autenticação Privy, sincronização com a API e tela para testar ordens e pagamento fictício; a nova jornada de pagamento ainda requer validação em aparelho físico. |
 | API | Estrutura Next.js com endpoint de saúde e endpoint de sessão que valida a identidade e recupera ou provisiona a carteira pelo Privy. A integração real ainda precisa ser testada com credenciais DEV. |
 | Banco de dados | Schema e migrations Prisma para usuários e carteiras; PostgreSQL local em Docker. A API não armazena senhas nem chaves privadas. |
 | Testes | Testes de identidade, vínculo da carteira e sessão com Jest, incluindo integração com PostgreSQL local e tokens de teste. |
-| Pix simulado | Previsto; o serviço e o webhook ainda não foram implementados. |
+| Pix simulado | Serviço independente com contas e saldos fictícios, cobrança, transferência e webhook autenticado; a ordem passa a pagamento confirmado após receber o evento. A emissão de cotas ainda não está integrada. |
 | Tokens e recibo | Emissão na Base Sepolia e recibo ainda não implementados. |
 | Internet Banking e iOS | Fora da prioridade inicial; sem entrega validada. |
 
@@ -29,7 +29,7 @@ Ainda não há demonstração completa, APK validado em aparelho físico ou medi
 
 ## Arquitetura
 
-O aplicativo mobile usa Expo e React Native. A API usa Next.js, TypeScript, Prisma e PostgreSQL; o módulo de identidade separa regras de negócio dos adaptadores de autenticação e persistência. O banco local roda em containers Docker, e o Neon está previsto para os ambientes remotos. O Pix simulado será um serviço separado, e os contratos deverão rodar exclusivamente em testnet.
+O aplicativo mobile usa Expo e React Native. A API usa Next.js, TypeScript, Prisma e PostgreSQL; o módulo de identidade separa regras de negócio dos adaptadores de autenticação e persistência. O simulador Pix é um serviço separado, com banco próprio, e os contratos deverão rodar exclusivamente em testnet.
 
 ```text
 Aplicativo Android (Expo)
@@ -38,7 +38,7 @@ Aplicativo Android (Expo)
 API de investimentos (Next.js) ── PostgreSQL
         │
         ├── Privy: identidade e carteira
-        ├── Pix simulado: previsto
+        ├── Pix fictício (HTTP e webhook) ── PostgreSQL próprio
         └── Base Sepolia: emissão prevista
 ```
 
@@ -50,7 +50,9 @@ São necessários Node.js, npm e Docker Desktop com o mecanismo Docker iniciado.
 npm run dev
 ```
 
-O comando constrói e inicia a API e os bancos locais. Acesse [localhost:3000/api/health](http://localhost:3000/api/health) para verificar a resposta da API. Esse endpoint não testa a conexão com o banco. O aplicativo mobile é iniciado separadamente; os passos e requisitos estão em seu README.
+O comando constrói e inicia a API, o simulador e os bancos locais. Os containers aplicam as migrations pendentes aos respectivos bancos Docker locais na inicialização. Na primeira execução, são criados segredos aleatórios em `CotaGo-Backend/.env.pix.local`, arquivo ignorado pelo Git; não os use em outros ambientes. Acesse [localhost:3000/api/health](http://localhost:3000/api/health) para verificar a resposta da API. Esse endpoint não testa a conexão com o banco. O aplicativo mobile é iniciado separadamente; os passos e requisitos estão em seu README.
+
+As rotas de ordens exigem uma sessão Privy válida e a configuração do backend. Elas criam uma cobrança fictícia, permitem simular o pagamento e consultar a confirmação; `PAYMENT_CONFIRMED` confirma apenas o pagamento simulado, não a emissão de cotas. A coleção [CotaGo - Pix fictício e ordens (local)](https://go.postman.co/collection/60658148-c8250e1d-f619-48f1-abcf-640b303caeae) reúne as requisições. Configure tokens apenas no valor local do Postman.
 
 Para executar os testes do backend no PowerShell, inicie os bancos, instale as dependências e aplique as migrations ao banco **local**:
 
@@ -69,5 +71,6 @@ As credenciais acima são fictícias e exclusivas do Docker local. Os testes de 
 Para reproduzir o login real, também é necessária uma aplicação Privy de desenvolvimento configurada no backend e no mobile; não inclua segredos no repositório. Consulte os guias específicos antes de configurar os ambientes:
 
 - [Backend: arquitetura, migrations e configuração](CotaGo-Backend/README.md)
+- [Simulador Pix fictício](CotaGo-Pix-Simulator/README.md)
 - [Aplicativo mobile](CotaGo-Mobile/README.md)
 - [Serviços e links do projeto](SERVICOS.md)

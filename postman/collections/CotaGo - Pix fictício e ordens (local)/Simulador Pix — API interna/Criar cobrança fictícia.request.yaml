@@ -1,0 +1,20 @@
+$kind: http-request
+description: Teste interno isolado do simulador. Use externalId único por cobrança e reutilize-o no retry; copie o txid retornado para pix_txid. Crie as duas contas fictícias primeiro. Cobranças criadas diretamente aqui não correspondem a uma ordem de investimentos; se forem pagas enquanto o webhook estiver apontado para a API de investimentos, a entrega será rejeitada e ficará em retry. Para testar o fluxo integrado, use a pasta Ordens de investimento.
+url: "{{pix_base_url}}/charges"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "externalId": "postman-order-1",
+      "payerAccountId": "investor-postman",
+      "recipientAccountId": "custody",
+      "amountCents": 1000
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{pix_api_key}}"
+order: 5000

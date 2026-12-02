@@ -1,0 +1,9 @@
+$kind: http-request
+description: Usa automaticamente o ID retornado ao criar a ordem. Autoriza o pagamento fictício. A confirmação é assíncrona; consulte a ordem depois.
+url: "{{api_base_url}}/api/orders/{{cotago_order_id}}/pay"
+method: POST
+auth:
+  type: bearer
+  credentials:
+    token: "{{privy_access_token}}"
+order: 3000

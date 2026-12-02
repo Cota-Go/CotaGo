@@ -1,0 +1,31 @@
+$kind: http-request
+description: Use após erro de rede ou timeout ao criar uma ordem. Reutiliza automaticamente a mesma chave e o mesmo corpo da última criação, evitando duplicações. Use 'Criar nova ordem' quando quiser outra compra.
+url: "{{api_base_url}}/api/orders"
+method: POST
+headers:
+  Content-Type: application/json
+  Idempotency-Key: "{{cotago_order_key}}"
+body:
+  type: json
+  content: "{{cotago_order_body}}"
+auth:
+  type: bearer
+  credentials:
+    token: "{{privy_access_token}}"
+scripts:
+  - type: beforeRequest
+    code: |-
+      const key = pm.collectionVariables.get('cotago_order_key');
+      const body = pm.collectionVariables.get('cotago_order_body');
+      if (!key || !body) throw new Error('Crie uma ordem primeiro antes de tentar novamente.');
+      pm.request.headers.upsert({key: 'Idempotency-Key', value: key});
+      pm.request.body.update(body);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      if (pm.response.code >= 200 && pm.response.code < 300) {
+        const data = pm.response.json();
+        if (data.order && data.order.id) pm.collectionVariables.set('cotago_order_id', data.order.id);
+      }
+    language: text/javascript
+order: 4000

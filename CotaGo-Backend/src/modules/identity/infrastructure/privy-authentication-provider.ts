@@ -13,7 +13,8 @@ export class PrivyAuthenticationProvider implements AuthenticationProvider {
       if (error instanceof InvalidAuthTokenError) throw new InvalidSessionError();
       throw error;
     }
-    const user = await this.privy.users()._get(userId);
+    // Avoid the SDK default of three 60-second attempts delaying the login flow.
+    const user = await this.privy.users()._get(userId, { timeout: 20_000, maxRetries: 0 });
     if (user.id !== userId || user.is_guest || user.frozen_at) throw new InvalidSessionError();
     return { privyUserId: userId };
   }

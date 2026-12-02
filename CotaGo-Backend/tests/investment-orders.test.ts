@@ -1,0 +1,78 @@
+import { createHmac } from "node:crypto";
+import { expect, test } from "@jest/globals";
+import { Orders, OrderConflict, OrderNotFound, type Order, type OrderRepository, type PaymentEvent, type PixGateway } from "../src/modules/investments/application/orders";
+import { createPixWebhookHandler } from "../src/modules/investments/http/pix-webhook-controller";
+import { createOrdersHandler } from "../src/modules/investments/http/orders-controller";
+import { PixSimulator } from "../src/modules/investments/infrastructure/pix-simulator";
+
+const userId = "205af1b9-d0d6-40b5-a210-d5e5e4a49eb0";
+const key = "32940bf9-4e17-4ef8-a314-5ff4e48ce2c2";
+function fixture() {
+  const rows: Order[] = []; let charges = 0; let payments = 0;
+  const repo: OrderRepository = {
+    findByKey: async (user, k) => rows.find(o => o.userId === user && o.idempotencyKey === k) ?? null,
+    findOwned: async (id, user) => rows.find(o => o.userId === user && o.id === id) ?? null,
+    create: async (order) => { rows.push({ ...order }); return rows[rows.length - 1]; },
+    setTxid: async (id, txid) => { const o = rows.find(r => r.id === id)!; o.txid = txid; return o; },
+    confirmPayment: async (e) => {
+      const o = rows.find(r => r.id === e.externalId && r.txid === e.txid && r.amountCents === e.amountCents && r.payerAccountId === e.payerAccountId && r.recipientAccountId === e.recipientAccountId);
+      if (!o) return false; o.status = "PAYMENT_CONFIRMED"; return true;
+    },
+  };
+  const pix: PixGateway = { ensureAccount: async () => {}, createCharge: async () => { charges++; return "test-txid"; }, pay: async () => { payments++; } };
+  return { repo, service: new Orders(repo, pix, "custody"), counts: () => ({ charges, payments }) };
+}
+
+test("cria ordem congelada e reaproveita chave; outro usuário não pode pagar", async () => {
+  const { service, counts } = fixture();
+  const first = await service.create(userId, key, 2);
+  expect(first).toMatchObject({ amountCents: 2000, quantity: 2, recipientAccountId: "custody", status: "PENDING_PAYMENT" });
+  expect((await service.create(userId, key, 2)).id).toBe(first.id);
+  expect(counts().charges).toBe(1);
+  await expect(service.create(userId, key, 3)).rejects.toBeInstanceOf(OrderConflict);
+  await expect(service.pay("outro-usuário", first.id)).rejects.toBeInstanceOf(OrderNotFound);
+  expect(counts().payments).toBe(0);
+  await service.pay(userId, first.id);
+  expect(first.status).toBe("PENDING_PAYMENT");
+});
+
+test("webhook rejeita assinatura inválida e dados divergentes; repetição é idempotente", async () => {
+  const { service, repo } = fixture();
+  const order = await service.create(userId, key, 1);
+  const event: PaymentEvent = { eventId: "event-1", type: "charge.paid", txid: "test-txid", externalId: order.id, payerAccountId: order.payerAccountId, recipientAccountId: "custody", amountCents: 1000, status: "PAID" };
+  const handler = createPixWebhookHandler(() => repo, () => "test-secret");
+  const request = (body: PaymentEvent, secret: string) => {
+    const raw = JSON.stringify(body); const signature = createHmac("sha256", secret).update(raw).digest("hex");
+    return new Request("http://localhost/api/webhooks/pix", { method: "POST", body: raw, headers: { "x-pix-signature": `sha256=${signature}` } });
+  };
+  expect((await handler(request(event, "errado"))).status).toBe(401);
+  expect((await handler(request({ ...event, amountCents: 2000 }, "test-secret"))).status).toBe(409);
+  expect(order.status).toBe("PENDING_PAYMENT");
+  expect((await handler(request(event, "test-secret"))).status).toBe(200);
+  expect((await handler(request(event, "test-secret"))).status).toBe(200);
+  expect(order.status).toBe("PAYMENT_CONFIRMED");
+});
+
+test("rota de ordem exige autenticação e não aceita valor definido pelo cliente", async () => {
+  const { service } = fixture();
+  const handler = createOrdersHandler(() => ({ execute: async () => ({ user: { id: userId } }) }), () => service, "create");
+  expect((await handler(new Request("http://localhost", { method: "POST" }))).status).toBe(401);
+  const response = await handler(new Request("http://localhost", { method: "POST", headers: { Authorization: "Bearer token", "Idempotency-Key": key }, body: JSON.stringify({ quantity: 2, amountCents: 1, recipientAccountId: "atacante" }) }));
+  expect(response.status).toBe(201);
+  const body = await response.json();
+  expect(body.order).toMatchObject({ quantity: 2, amountCents: 2000, simulated: true });
+});
+
+test("o gateway exige HTTPS fora do ambiente local", () => {
+  expect(() => new PixSimulator("http://simulador.example", "test-key", "remote")).toThrow();
+  expect(() => new PixSimulator("http://127.0.0.1:3001", "test-key", "local")).not.toThrow();
+  expect(() => new PixSimulator("https://simulador.example", "test-key", "remote")).not.toThrow();
+  expect(() => new PixSimulator("https://user:pass@simulador.example", "test-key", "remote")).toThrow();
+});
+
+test("limita preço configurado para manter o valor máximo aceito pelo simulador", () => {
+  const { repo } = fixture();
+  const pix: PixGateway = { ensureAccount: async () => {}, createCharge: async () => "txid", pay: async () => {} };
+  expect(() => new Orders(repo, pix, "custody", 200001)).toThrow();
+  expect(() => new Orders(repo, pix, "custody", 200000)).not.toThrow();
+});

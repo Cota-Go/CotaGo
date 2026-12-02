@@ -1,0 +1,62 @@
+import { randomUUID } from "node:crypto";
+
+export type Order = {
+  id: string; userId: string; idempotencyKey: string; quantity: number;
+  unitPriceCents: number; amountCents: number; payerAccountId: string;
+  recipientAccountId: string; txid: string | null; status: string;
+};
+export type PaymentEvent = { eventId: string; type: "charge.paid"; txid: string; externalId: string; payerAccountId: string; recipientAccountId: string; amountCents: number; status: "PAID" };
+export interface OrderRepository {
+  findByKey(userId: string, key: string): Promise<Order | null>;
+  findOwned(id: string, userId: string): Promise<Order | null>;
+  create(order: Order): Promise<Order>;
+  setTxid(id: string, txid: string): Promise<Order>;
+  confirmPayment(event: PaymentEvent): Promise<boolean>;
+}
+export interface PixGateway {
+  ensureAccount(id: string, kind: "INVESTOR" | "CUSTODY"): Promise<void>;
+  createCharge(order: Order): Promise<string>;
+  pay(txid: string, payerAccountId: string): Promise<void>;
+}
+export class OrderConflict extends Error {}
+export class OrderNotFound extends Error {}
+export class PixOperationConflict extends Error {}
+
+export class Orders {
+  constructor(private readonly repo: OrderRepository, private readonly pix: PixGateway, private readonly custodyId: string, private readonly unitPriceCents = 1000) {
+    if (!custodyId) throw new Error("PIX_CUSTODY_ACCOUNT_ID não configurado");
+    if (!Number.isSafeInteger(unitPriceCents) || unitPriceCents < 1 || unitPriceCents > 200000) throw new Error("PIX_UNIT_PRICE_CENTS inválido");
+  }
+  async create(userId: string, key: string, quantity: number): Promise<Order> {
+    let order = await this.repo.findByKey(userId, key);
+    if (order && order.quantity !== quantity) throw new OrderConflict();
+    if (!order) {
+      const candidate: Order = { id: randomUUID(), userId, idempotencyKey: key, quantity, unitPriceCents: this.unitPriceCents, amountCents: quantity * this.unitPriceCents, payerAccountId: `investor-${userId}`, recipientAccountId: this.custodyId, txid: null, status: "PENDING_PAYMENT" };
+      // A disputa por uma mesma chave é resolvida pela constraint no banco.
+      try { order = await this.repo.create(candidate); }
+      catch (error) {
+        order = await this.repo.findByKey(userId, key);
+        if (!order) throw error;
+        if (order.quantity !== quantity) throw new OrderConflict();
+      }
+    }
+    if (!order.txid) {
+      await this.pix.ensureAccount(order.payerAccountId, "INVESTOR");
+      await this.pix.ensureAccount(order.recipientAccountId, "CUSTODY");
+      const txid = await this.pix.createCharge(order);
+      order = await this.repo.setTxid(order.id, txid);
+    }
+    return order;
+  }
+  async get(userId: string, id: string): Promise<Order> {
+    const order = await this.repo.findOwned(id, userId);
+    if (!order) throw new OrderNotFound();
+    return order;
+  }
+  async pay(userId: string, id: string): Promise<Order> {
+    const order = await this.get(userId, id);
+    if (!order.txid) throw new OrderConflict();
+    if (order.status !== "PAYMENT_CONFIRMED") await this.pix.pay(order.txid, order.payerAccountId);
+    return (await this.repo.findOwned(id, userId))!;
+  }
+}

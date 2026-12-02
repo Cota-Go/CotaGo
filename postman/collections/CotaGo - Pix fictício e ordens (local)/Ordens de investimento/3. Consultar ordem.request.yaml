@@ -1,0 +1,9 @@
+$kind: http-request
+description: Usa automaticamente o ID retornado ao criar a ordem. PAYMENT_CONFIRMED confirma apenas o pagamento fictício; não indica emissão de cotas.
+url: "{{api_base_url}}/api/orders/{{cotago_order_id}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{privy_access_token}}"
+order: 2000

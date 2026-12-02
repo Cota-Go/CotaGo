@@ -6,5 +6,8 @@
     "dev:remote": "npm --prefix CotaGo-Backend run dev:remote",
     "db:up": "npm --prefix CotaGo-Backend run db:up",
     "db:down": "npm --prefix CotaGo-Backend run db:down"
+  },
+  "dependencies": {
+    "pix-utils": "^2.8.2"
   }
 }
