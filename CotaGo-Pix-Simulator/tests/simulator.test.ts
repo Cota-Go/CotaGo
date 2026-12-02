@@ -36,6 +36,61 @@ integration("HTTP and PostgreSQL integration", () => {
   });
   afterAll(async () => { await new Promise<void>(resolve => server.close(() => resolve())); await db.$disconnect(); });
 
+  test("expires a charge durably under the payment lock without moving money", async () => {
+    const suffix = randomUUID();
+    const investor = `investor-${suffix}`;
+    const recipient = `custody-${suffix}`;
+    await request(`/accounts/${investor}`, "PUT", { kind: "INVESTOR" });
+    await request(`/accounts/${recipient}`, "PUT", { kind: "CUSTODY" });
+    const input = { externalId: `expire-${suffix}`, payerAccountId: investor, recipientAccountId: recipient, amountCents: 100 };
+    const charge = await (await request("/charges", "POST", input)).json() as { txid: string; expiresAt: string };
+    expect(new Date(charge.expiresAt).getTime()).toBeGreaterThan(Date.now());
+
+    // The payment must inspect the deadline after waiting for this row lock.
+    let releaseLock!: () => void;
+    let locked!: () => void;
+    const acquired = new Promise<void>(resolve => { locked = resolve; });
+    const release = new Promise<void>(resolve => { releaseLock = resolve; });
+    const holder = db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT txid FROM charges WHERE txid = ${charge.txid}::uuid FOR UPDATE`;
+      locked();
+      await release;
+      await tx.$executeRaw`UPDATE charges SET expires_at = timezone('UTC', clock_timestamp()) - INTERVAL '1 second' WHERE txid = ${charge.txid}::uuid`;
+    });
+    await acquired;
+    const payment = request(`/charges/${charge.txid}/pay`, "POST", { payerAccountId: investor });
+    let waiting = false;
+    try {
+      for (let i = 0; i < 100 && !waiting; i++) {
+        const rows = await db.$queryRaw<Array<{ waiting: boolean }>>`SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE 'SELECT txid FROM charges WHERE txid%') AS waiting`;
+        waiting = rows[0].waiting;
+        if (!waiting) await new Promise(resolve => setTimeout(resolve, 20));
+      }
+    } finally {
+      releaseLock();
+    }
+    await holder;
+    const result = await payment;
+    expect(waiting).toBe(true);
+    expect(result.status).toBe(409);
+    expect(await result.json()).toMatchObject({ code: "CHARGE_EXPIRED" });
+    expect((await (await request(`/charges/${charge.txid}`)).json() as { status: string }).status).toBe("EXPIRED");
+    expect((await (await request("/charges", "POST", input)).json() as { status: string }).status).toBe("EXPIRED");
+    expect((await (await request(`/accounts/${investor}`)).json() as { balanceCents: number }).balanceCents).toBe(1000);
+    expect((await (await request(`/accounts/${recipient}`)).json() as { balanceCents: number }).balanceCents).toBe(0);
+    expect(await db.ledgerEntry.count({ where: { txid: charge.txid } })).toBe(0);
+    expect(await db.webhookEvent.count({ where: { txid: charge.txid } })).toBe(0);
+
+    const paid = await (await request("/charges", "POST", { ...input, externalId: `paid-${suffix}` })).json() as { txid: string };
+    expect((await request(`/charges/${paid.txid}/pay`, "POST", { payerAccountId: investor })).status).toBe(200);
+    await db.$executeRaw`UPDATE charges SET expires_at = timezone('UTC', clock_timestamp()) - INTERVAL '1 second' WHERE txid = ${paid.txid}::uuid`;
+    const retry = await request(`/charges/${paid.txid}/pay`, "POST", { payerAccountId: investor });
+    expect(retry.status).toBe(200);
+    expect((await retry.json() as { status: string }).status).toBe("PAID");
+    expect(await db.ledgerEntry.count({ where: { txid: paid.txid } })).toBe(2);
+    expect(await db.webhookEvent.count({ where: { txid: paid.txid } })).toBe(1);
+  }, 30000);
+
   test("authenticates, pays once concurrently, retries webhook, and rejects invalid payment", async () => {
     expect((await fetch(`${base}/accounts/${payer}`)).status).toBe(401);
     expect((await request(`/accounts/${payer}`, "PUT", { kind: "INVESTOR" })).status).toBe(200);

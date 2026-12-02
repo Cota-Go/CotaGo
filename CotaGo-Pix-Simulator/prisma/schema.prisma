@@ -16,6 +16,7 @@ enum AccountKind {
 enum ChargeStatus {
   PENDING
   PAID
+  EXPIRED
 }
 
 model Account {
@@ -39,6 +40,7 @@ model Charge {
   status             ChargeStatus @default(PENDING)
   createdAt          DateTime     @default(now()) @map("created_at")
   paidAt             DateTime?    @map("paid_at")
+  expiresAt          DateTime     @default(dbgenerated("(timezone('UTC'::text, CURRENT_TIMESTAMP) + '00:15:00'::interval)")) @map("expires_at")
   payer              Account      @relation("payer", fields: [payerAccountId], references: [id], onDelete: Restrict)
   recipient          Account      @relation("recipient", fields: [recipientAccountId], references: [id], onDelete: Restrict)
   entries            LedgerEntry[]

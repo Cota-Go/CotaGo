@@ -55,7 +55,7 @@ export function createHttpServer(service: Simulator, apiKey: string) {
       }
       return send(404, { error: "Not found" });
     } catch (error) {
-      if (error instanceof ServiceError) return send(error.status, { error: error.message });
+      if (error instanceof ServiceError) return send(error.status, { error: error.message, ...(error.code ? { code: error.code } : {}) });
       console.error(JSON.stringify({ event: "request.error", message: "Internal error" }));
       return send(500, { error: "Internal error" });
     }

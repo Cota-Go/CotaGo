@@ -68,9 +68,13 @@ e2e("ordem HTTP e simulador real confirmam webhook sem débito duplicado ou sald
     expect((await account(investorId)).balanceCents).toBe(before.balanceCents - 1000);
     expect((await account(custody)).balanceCents).toBe(custodyBefore.balanceCents + 1000);
     expect(received).toBeDefined();
-    const replay = await fetch(`${base}/api/webhooks/pix`, { method: "POST", headers: { "content-type": "application/json", "x-pix-signature": received!.signature }, body: received!.body });
-    expect(replay.status).toBe(200);
+    // Duas entregas concorrentes repetem o evento já confirmado no banco.
+    const replay = () => fetch(`${base}/api/webhooks/pix`, { method: "POST", headers: { "content-type": "application/json", "x-pix-signature": received!.signature }, body: received!.body });
+    const concurrentReplays = await Promise.all([replay(), replay()]);
+    expect(concurrentReplays.map(response => response.status)).toEqual([200, 200]);
+    expect((await prisma.investmentOrder.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("PAYMENT_CONFIRMED");
     expect((await account(investorId)).balanceCents).toBe(before.balanceCents - 1000);
+    expect((await account(custody)).balanceCents).toBe(custodyBefore.balanceCents + 1000);
     const expensive = await (await requestOrder(100, randomUUID())).json() as { order: { id: string } };
     expect((await fetch(`${base}/api/orders/${expensive.order.id}/pay`, { method: "POST", headers: auth })).status).toBe(409);
     expect((await account(investorId)).balanceCents).toBe(before.balanceCents - 1000);

@@ -87,6 +87,8 @@ paths:
       description: >
         A confirmação por webhook é assíncrona. Consulte a ordem para
         acompanhar o status; PAYMENT_CONFIRMED não significa emissão de cotas.
+        Se a cobrança vencer, a operação retorna 409 com code CHARGE_EXPIRED.
+        A ordem permanece PENDING_PAYMENT; o vencimento não confirma pagamento.
       security:
         - PrivyBearer: []
       responses:
@@ -279,6 +281,8 @@ paths:
       description: >
         Débito, crédito, lançamentos e registro do evento são atômicos no
         banco do simulador. A entrega do webhook ocorre depois, com retry.
+        Após o vencimento, uma cobrança pendente retorna 409 com código
+        CHARGE_EXPIRED. Cobranças já pagas continuam idempotentes.
       security:
         - SimulatorBearer: []
       requestBody:
@@ -349,7 +353,7 @@ components:
       example: investidor-teste
     Order:
       type: object
-      required: [id, quantity, unitPriceCents, amountCents, status, txid, simulated]
+      required: [id, quantity, unitPriceCents, amountCents, status, txid, expiresAt, simulated]
       properties:
         id: { type: string, format: uuid }
         quantity: { type: integer, minimum: 1 }
@@ -357,6 +361,7 @@ components:
         amountCents: { type: integer, minimum: 1, example: 1000 }
         status: { type: string, enum: [PENDING_PAYMENT, PAYMENT_CONFIRMED] }
         txid: { type: string, format: uuid, nullable: true }
+        expiresAt: { type: string, format: date-time, nullable: true, description: Vencimento da cobrança; null quando ainda não registrado ou em ordens antigas. }
         simulated: { type: boolean, enum: [true] }
     PaymentEvent:
       type: object
@@ -390,17 +395,19 @@ components:
       allOf:
         - $ref: '#/components/schemas/ChargeInput'
         - type: object
-          required: [txid, status, createdAt, paidAt]
+          required: [txid, status, createdAt, expiresAt, paidAt]
           properties:
             txid: { type: string, format: uuid }
-            status: { type: string, enum: [PENDING, PAID] }
+            status: { type: string, enum: [PENDING, PAID, EXPIRED] }
             createdAt: { type: string, format: date-time }
+            expiresAt: { type: string, format: date-time }
             paidAt: { type: string, format: date-time, nullable: true }
     Error:
       type: object
       required: [error]
       properties:
         error: { type: string }
+        code: { type: string, description: Código estável presente em alguns erros, como CHARGE_EXPIRED. }
   responses:
     OrderResponse:
       description: Ordem criada ou consultada.

@@ -4,23 +4,25 @@ export type Order = {
   id: string; userId: string; idempotencyKey: string; quantity: number;
   unitPriceCents: number; amountCents: number; payerAccountId: string;
   recipientAccountId: string; txid: string | null; status: string;
+  chargeExpiresAt: Date | null;
 };
 export type PaymentEvent = { eventId: string; type: "charge.paid"; txid: string; externalId: string; payerAccountId: string; recipientAccountId: string; amountCents: number; status: "PAID" };
 export interface OrderRepository {
   findByKey(userId: string, key: string): Promise<Order | null>;
   findOwned(id: string, userId: string): Promise<Order | null>;
   create(order: Order): Promise<Order>;
-  setTxid(id: string, txid: string): Promise<Order>;
+  setTxid(id: string, txid: string, expiresAt: Date): Promise<Order>;
   confirmPayment(event: PaymentEvent): Promise<boolean>;
 }
 export interface PixGateway {
   ensureAccount(id: string, kind: "INVESTOR" | "CUSTODY"): Promise<void>;
-  createCharge(order: Order): Promise<string>;
+  createCharge(order: Order): Promise<{ txid: string; expiresAt: Date }>;
   pay(txid: string, payerAccountId: string): Promise<void>;
 }
 export class OrderConflict extends Error {}
 export class OrderNotFound extends Error {}
 export class PixOperationConflict extends Error {}
+export class PixChargeExpired extends Error {}
 
 export class Orders {
   constructor(private readonly repo: OrderRepository, private readonly pix: PixGateway, private readonly custodyId: string, private readonly unitPriceCents = 1000) {
@@ -31,7 +33,7 @@ export class Orders {
     let order = await this.repo.findByKey(userId, key);
     if (order && order.quantity !== quantity) throw new OrderConflict();
     if (!order) {
-      const candidate: Order = { id: randomUUID(), userId, idempotencyKey: key, quantity, unitPriceCents: this.unitPriceCents, amountCents: quantity * this.unitPriceCents, payerAccountId: `investor-${userId}`, recipientAccountId: this.custodyId, txid: null, status: "PENDING_PAYMENT" };
+      const candidate: Order = { id: randomUUID(), userId, idempotencyKey: key, quantity, unitPriceCents: this.unitPriceCents, amountCents: quantity * this.unitPriceCents, payerAccountId: `investor-${userId}`, recipientAccountId: this.custodyId, txid: null, chargeExpiresAt: null, status: "PENDING_PAYMENT" };
       // A disputa por uma mesma chave é resolvida pela constraint no banco.
       try { order = await this.repo.create(candidate); }
       catch (error) {
@@ -43,8 +45,8 @@ export class Orders {
     if (!order.txid) {
       await this.pix.ensureAccount(order.payerAccountId, "INVESTOR");
       await this.pix.ensureAccount(order.recipientAccountId, "CUSTODY");
-      const txid = await this.pix.createCharge(order);
-      order = await this.repo.setTxid(order.id, txid);
+      const charge = await this.pix.createCharge(order);
+      order = await this.repo.setTxid(order.id, charge.txid, charge.expiresAt);
     }
     return order;
   }

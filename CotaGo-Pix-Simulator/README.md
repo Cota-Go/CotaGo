@@ -13,9 +13,13 @@ Todas as rotas exigem `Authorization: Bearer <PIX_API_KEY>`. A chave não deve e
 | GET | `/accounts/:id` | — | Consulta saldo em centavos. |
 | POST | `/charges` | `{"externalId":"ordem-1","payerAccountId":"investidor-1","recipientAccountId":"custodia","amountCents":1000}` | Cria cobrança pendente; `externalId` idempotente, com conflito 409 para dados divergentes. |
 | GET | `/charges/:txid` | — | Consulta cobrança. |
-| POST | `/charges/:txid/pay` | `{"payerAccountId":"investidor-1"}` | Debita investidor e credita custódia uma vez; saldo insuficiente retorna 409. |
+| POST | `/charges/:txid/pay` | `{"payerAccountId":"investidor-1"}` | Debita investidor e credita custódia uma vez; saldo insuficiente ou cobrança vencida retorna 409. |
 
 Os IDs são alfanuméricos, podendo incluir `:`, `_` e `-`, com até 128 caracteres. A conta INVESTOR recebe saldo inicial apenas na criação, definido no servidor por `PIX_INITIAL_BALANCE_CENTS` (padrão 100000); conta CUSTODY começa com zero. Nunca usar identificadores de clientes reais. A API de investimentos deve derivar o investidor autenticado e escolher a custódia configurada, sem aceitar esses valores diretamente do cliente.
+
+Cada cobrança recebe `expiresAt` persistido, inicialmente 15 minutos após a criação. Após o prazo, a consulta ou a tentativa de pagamento muda o estado pendente para `EXPIRED`. A tentativa retorna HTTP 409 com `{"error":"Charge expired","code":"CHARGE_EXPIRED"}` sem alterar saldos ou criar evento. Uma cobrança já paga continua `PAID` e pode ser consultada ou repetida sem nova movimentação. O prazo é avaliado com o relógio do PostgreSQL após o bloqueio da cobrança.
+
+Referência consultada em 02/12/2026: [especificação pública API Pix do Banco Central](https://github.com/bacen/pix-api/blob/master/openapi.yaml), versão `2.11.0-rc1` (prévia). O simulador é próprio e não declara compatibilidade integral com a API Pix nem realiza pagamentos reais.
 
 Pagamento e dois lançamentos são confirmados em uma transação PostgreSQL, juntamente com a gravação do evento. A chave única da cobrança, bloqueio de linha e atualização condicional protegem repetição e concorrência. O webhook é enviado depois da transação por um worker no próprio processo, a cada 3 segundos, com backoff em falhas; permanece registrado para nova tentativa após reinício. A entrega é **pelo menos uma vez**, portanto o destinatário deve deduplicar `eventId` e validar o estado, identidade, destinatário e valor da cobrança antes de qualquer emissão.
 
@@ -47,4 +51,4 @@ O `Dockerfile` tem target `development` que aplica migrations no banco configura
 
 `npm test` executa Jest; para os testes HTTP com PostgreSQL, crie um banco de teste vazio, aplique a migration nele e defina `TEST_DATABASE_URL` apontando **somente** para esse banco. Sem essa variável, os testes que dependem do banco são ignorados. Os testes não apagam dados e usam identificadores gerados para cada execução.
 
-Os saldos e eventos são dados fictícios, não prova de pagamento real nem de emissão em blockchain. A disponibilidade do simulador depende do processo em execução e do banco; eventos não enviados retomam quando ele voltar. O serviço não implementa expiração de cobranças ou resgate financeiro.
+Os saldos e eventos são dados fictícios, não prova de pagamento real nem de emissão em blockchain. A disponibilidade do simulador depende do processo em execução e do banco; eventos não enviados retomam quando ele voltar. O serviço não implementa resgate financeiro.

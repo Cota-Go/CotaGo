@@ -8,10 +8,18 @@ export type InvestmentOrder = {
   amountCents: number;
   status: 'PENDING_PAYMENT' | 'PAYMENT_CONFIRMED';
   txid: string | null;
+  expiresAt?: string | null;
   simulated: true;
 };
 
-export type PurchaseIntent = { key: string; quantity: number; order?: InvestmentOrder };
+export type PurchaseIntent = { key: string; quantity: number; order?: InvestmentOrder; chargeExpired?: boolean };
+
+export class ChargeExpiredError extends Error {
+  constructor() {
+    super('Esta cobrança fictícia venceu e não pode mais ser paga. Você pode iniciar uma nova compra.');
+    this.name = 'ChargeExpiredError';
+  }
+}
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') ?? '';
 
@@ -66,7 +74,11 @@ export async function orderRequest(token: string, path: string, options: { metho
   } finally { clearTimeout(timeout); }
   if (!response.ok) {
     if (response.status === 401) throw new Error('Sua sessão expirou. Entre novamente.');
-    if (response.status === 409) throw new Error('Operação não concluída. Confira o saldo fictício ou tente novamente.');
+    if (response.status === 409) {
+      const error: unknown = await response.json().catch(() => null);
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'CHARGE_EXPIRED') throw new ChargeExpiredError();
+      throw new Error('Operação não concluída. Confira o saldo fictício ou tente novamente.');
+    }
     throw new Error('Não foi possível concluir a operação. Tente novamente.');
   }
   const result: unknown = await response.json();

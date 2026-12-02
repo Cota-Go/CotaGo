@@ -1,11 +1,11 @@
 import { InvalidSessionError, WalletNotReadyError } from "../../identity/application/verified-identity-provider";
-import { OrderConflict, OrderNotFound, PixOperationConflict, type Order, type Orders } from "../application/orders";
+import { OrderConflict, OrderNotFound, PixChargeExpired, PixOperationConflict, type Order, type Orders } from "../application/orders";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 type Reader = { execute(token: string, resource: "user"): Promise<{ user: { id: string } } | null> };
 type Service = Pick<Orders, "create" | "get" | "pay">;
 function publicOrder(order: Order) {
-  return { id: order.id, quantity: order.quantity, unitPriceCents: order.unitPriceCents, amountCents: order.amountCents, status: order.status, txid: order.txid, simulated: true };
+  return { id: order.id, quantity: order.quantity, unitPriceCents: order.unitPriceCents, amountCents: order.amountCents, status: order.status, txid: order.txid, expiresAt: order.chargeExpiresAt, simulated: true };
 }
 export function createOrdersHandler(getReader: () => Reader, getOrders: () => Service, action: "create" | "get" | "pay") {
   return async (request: Request, id?: string) => {
@@ -30,6 +30,7 @@ export function createOrdersHandler(getReader: () => Reader, getOrders: () => Se
     } catch (error) {
       if (error instanceof InvalidSessionError) return Response.json({ error: "Sessão inválida ou expirada." }, { status: 401, headers });
       if (error instanceof WalletNotReadyError || error instanceof OrderConflict) return Response.json({ error: "Não foi possível concluir a operação neste estado." }, { status: 409, headers });
+      if (error instanceof PixChargeExpired) return Response.json({ code: "CHARGE_EXPIRED", error: "A cobrança fictícia venceu e não pode ser paga." }, { status: 409, headers });
       if (error instanceof PixOperationConflict) return Response.json({ error: "Pagamento fictício recusado ou operação em conflito. Confira o saldo e tente novamente." }, { status: 409, headers });
       if (error instanceof OrderNotFound) return Response.json({ error: "Ordem não encontrada." }, { status: 404, headers });
       return Response.json({ error: "Não foi possível concluir a operação. Tente novamente." }, { status: 503, headers });

@@ -28,6 +28,7 @@ model InvestmentOrder {
   payerAccountId     String   @map("payer_account_id")
   recipientAccountId String   @map("recipient_account_id")
   txid               String?  @unique
+  chargeExpiresAt    DateTime? @map("charge_expires_at")
   status             String   @default("PENDING_PAYMENT")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")

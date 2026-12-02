@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { expect, test } from "@jest/globals";
+import { expect, jest, test } from "@jest/globals";
 import { Orders, OrderConflict, OrderNotFound, type Order, type OrderRepository, type PaymentEvent, type PixGateway } from "../src/modules/investments/application/orders";
 import { createPixWebhookHandler } from "../src/modules/investments/http/pix-webhook-controller";
 import { createOrdersHandler } from "../src/modules/investments/http/orders-controller";
@@ -13,13 +13,13 @@ function fixture() {
     findByKey: async (user, k) => rows.find(o => o.userId === user && o.idempotencyKey === k) ?? null,
     findOwned: async (id, user) => rows.find(o => o.userId === user && o.id === id) ?? null,
     create: async (order) => { rows.push({ ...order }); return rows[rows.length - 1]; },
-    setTxid: async (id, txid) => { const o = rows.find(r => r.id === id)!; o.txid = txid; return o; },
+    setTxid: async (id, txid, expiresAt) => { const o = rows.find(r => r.id === id)!; o.txid = txid; o.chargeExpiresAt = expiresAt; return o; },
     confirmPayment: async (e) => {
       const o = rows.find(r => r.id === e.externalId && r.txid === e.txid && r.amountCents === e.amountCents && r.payerAccountId === e.payerAccountId && r.recipientAccountId === e.recipientAccountId);
       if (!o) return false; o.status = "PAYMENT_CONFIRMED"; return true;
     },
   };
-  const pix: PixGateway = { ensureAccount: async () => {}, createCharge: async () => { charges++; return "test-txid"; }, pay: async () => { payments++; } };
+  const pix: PixGateway = { ensureAccount: async () => {}, createCharge: async () => { charges++; return { txid: "test-txid", expiresAt: new Date("2030-01-01T00:00:00Z") }; }, pay: async () => { payments++; } };
   return { repo, service: new Orders(repo, pix, "custody"), counts: () => ({ charges, payments }) };
 }
 
@@ -53,6 +53,39 @@ test("webhook rejeita assinatura inválida e dados divergentes; repetição é i
   expect(order.status).toBe("PAYMENT_CONFIRMED");
 });
 
+test("webhook rejeita eventos fora de ordem e adulterados antes de acessar o repositório", async () => {
+  const confirmPayment = jest.fn(async () => true);
+  const handler = createPixWebhookHandler(() => ({ confirmPayment }), () => "test-secret");
+  const event = {
+    eventId: "event-1", type: "charge.paid", txid: "test-txid", externalId: userId,
+    payerAccountId: "investor", recipientAccountId: "custody", amountCents: 1000, status: "PAID",
+  };
+  const request = (payload: object, secret = "test-secret") => {
+    const body = JSON.stringify(payload);
+    const signature = createHmac("sha256", secret).update(body).digest("hex");
+    return new Request("http://localhost/api/webhooks/pix", { method: "POST", body, headers: { "x-pix-signature": `sha256=${signature}` } });
+  };
+  expect((await handler(request(event, "wrong-secret"))).status).toBe(401);
+  expect((await handler(request({ ...event, type: "charge.created", status: "PENDING" }))).status).toBe(400);
+  expect((await handler(request({ ...event, status: "EXPIRED" }))).status).toBe(400);
+  expect((await handler(request({ ...event, amountCents: -1000 }))).status).toBe(400);
+  expect(confirmPayment).not.toHaveBeenCalled();
+});
+
+test("webhook não confirma quando cobrança, pagador ou destinatário divergem da ordem", async () => {
+  const { service, repo } = fixture();
+  const order = await service.create(userId, key, 1);
+  const event: PaymentEvent = { eventId: "event-1", type: "charge.paid", txid: "test-txid", externalId: order.id, payerAccountId: order.payerAccountId, recipientAccountId: "custody", amountCents: 1000, status: "PAID" };
+  const handler = createPixWebhookHandler(() => repo, () => "test-secret");
+  for (const changed of [{ txid: "outra-cobranca" }, { payerAccountId: "outro-pagador" }, { recipientAccountId: "outra-conta" }]) {
+    const body = JSON.stringify({ ...event, ...changed });
+    const signature = createHmac("sha256", "test-secret").update(body).digest("hex");
+    const request = new Request("http://localhost/api/webhooks/pix", { method: "POST", body, headers: { "x-pix-signature": `sha256=${signature}` } });
+    expect((await handler(request)).status).toBe(409);
+    expect(order.status).toBe("PENDING_PAYMENT");
+  }
+});
+
 test("rota de ordem exige autenticação e não aceita valor definido pelo cliente", async () => {
   const { service } = fixture();
   const handler = createOrdersHandler(() => ({ execute: async () => ({ user: { id: userId } }) }), () => service, "create");
@@ -72,7 +105,7 @@ test("o gateway exige HTTPS fora do ambiente local", () => {
 
 test("limita preço configurado para manter o valor máximo aceito pelo simulador", () => {
   const { repo } = fixture();
-  const pix: PixGateway = { ensureAccount: async () => {}, createCharge: async () => "txid", pay: async () => {} };
+  const pix: PixGateway = { ensureAccount: async () => {}, createCharge: async () => ({ txid: "txid", expiresAt: new Date("2030-01-01T00:00:00Z") }), pay: async () => {} };
   expect(() => new Orders(repo, pix, "custody", 200001)).toThrow();
   expect(() => new Orders(repo, pix, "custody", 200000)).not.toThrow();
 });

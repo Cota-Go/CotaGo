@@ -2,9 +2,14 @@ import { usePrivy } from '@privy-io/expo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { clearIntent, loadIntent, makeIntent, orderRequest, saveIntent, type InvestmentOrder, type PurchaseIntent } from '@/services/investment-orders';
+import { ChargeExpiredError, clearIntent, loadIntent, makeIntent, orderRequest, saveIntent, type InvestmentOrder, type PurchaseIntent } from '@/services/investment-orders';
 
 const money = (cents: number) => `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`;
+const expirationDate = (value: unknown) => {
+  if (typeof value !== 'string') return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toLocaleString('pt-BR') : null;
+};
 
 function Action({ title, onPress, disabled = false, secondary = false }: { title: string; onPress: () => void; disabled?: boolean; secondary?: boolean }) {
   return (
@@ -55,7 +60,7 @@ function WalletContent({ userId, getAccessToken }: { userId: string; getAccessTo
     return value;
   };
   const rememberOrder = async (current: PurchaseIntent, order: InvestmentOrder) => {
-    const next = { ...current, order };
+    const next = { ...current, order, chargeExpired: order.status === 'PAYMENT_CONFIRMED' ? false : current.chargeExpired };
     await saveIntent(userId, next);
     setIntent(next);
   };
@@ -70,7 +75,17 @@ function WalletContent({ userId, getAccessToken }: { userId: string; getAccessTo
   });
   const pay = () => void run(async () => {
     if (!intent?.order) return;
-    const order = await orderRequest(await token(), `/api/orders/${encodeURIComponent(intent.order.id)}/pay`, { method: 'POST' });
+    let order: InvestmentOrder;
+    try {
+      order = await orderRequest(await token(), `/api/orders/${encodeURIComponent(intent.order.id)}/pay`, { method: 'POST' });
+    } catch (error) {
+      if (!(error instanceof ChargeExpiredError)) throw error;
+      const expired = { ...intent, chargeExpired: true };
+      await saveIntent(userId, expired);
+      setIntent(expired);
+      setMessage(error.message);
+      return;
+    }
     await rememberOrder(intent, order);
     if (order.status === 'PENDING_PAYMENT') setMessage('Pagamento solicitado. Consulte o status para acompanhar a confirmação.');
   });
@@ -81,13 +96,14 @@ function WalletContent({ userId, getAccessToken }: { userId: string; getAccessTo
     if (order.status === 'PENDING_PAYMENT') setMessage('Ainda aguardamos a confirmação do pagamento fictício.');
   });
   const startOver = () => void run(async () => {
-    if (intent?.order?.status !== 'PAYMENT_CONFIRMED') return;
+    if (intent?.order?.status !== 'PAYMENT_CONFIRMED' && !intent?.chargeExpired) return;
     await clearIntent(userId);
     setIntent(null);
     setQuantity(1);
   });
 
   const order = intent?.order;
+  const expiresAt = expirationDate(order?.expiresAt);
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
       <View style={styles.intro}>
@@ -120,14 +136,19 @@ function WalletContent({ userId, getAccessToken }: { userId: string; getAccessTo
       {!loading && order ? (
         <View style={styles.card}>
           <Text style={styles.badge}>SIMULAÇÃO • DINHEIRO FICTÍCIO</Text>
-          <Text accessibilityRole="header" style={styles.cardTitle}>{order.status === 'PAYMENT_CONFIRMED' ? 'Pagamento fictício confirmado' : 'Cobrança fictícia criada'}</Text>
+          <Text accessibilityRole="header" style={styles.cardTitle}>{order.status === 'PAYMENT_CONFIRMED' ? 'Pagamento fictício confirmado' : intent.chargeExpired ? 'Cobrança fictícia vencida' : 'Cobrança fictícia criada'}</Text>
           <View style={styles.summaryRow}><Text style={styles.text}>Quantidade</Text><Text style={styles.amount}>{order.quantity} {order.quantity === 1 ? 'cota' : 'cotas'}</Text></View>
           <View style={styles.summaryRow}><Text style={styles.text}>Valor por cota</Text><Text style={styles.amount}>{money(order.unitPriceCents)}</Text></View>
           <View style={styles.summaryRow}><Text style={styles.text}>Valor total</Text><Text style={styles.total}>{money(order.amountCents)}</Text></View>
           {order.txid ? <Text selectable style={styles.reference}>Referência fictícia: {order.txid}</Text> : null}
+          {expiresAt ? <Text style={styles.text}>Vencimento: {expiresAt}</Text> : null}
           {order.status === 'PAYMENT_CONFIRMED' ? <>
             <Text style={styles.text}>O pagamento foi confirmado. A emissão e a aquisição das cotas ainda não foram realizadas.</Text>
             <Action title="Simular nova compra" disabled={busy} onPress={startOver} />
+          </> : intent.chargeExpired ? <>
+            <Text style={styles.text}>Esta cobrança venceu e não pode mais ser paga. Você pode iniciar uma nova compra fictícia.</Text>
+            <Action title="Simular nova compra" disabled={busy} onPress={startOver} />
+            <Action title="Consultar status" disabled={busy} secondary onPress={refresh} />
           </> : <>
             <Text style={styles.text}>Esta cobrança não gera QR Code ou código Pix real. O pagamento abaixo usa apenas o saldo fictício do simulador.</Text>
             <Action title={busy ? 'Aguarde...' : 'Simular pagamento'} disabled={busy} onPress={pay} />
