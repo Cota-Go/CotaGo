@@ -40,6 +40,46 @@ paths:
         '409': { description: Carteira ainda não está pronta }
         '503': { description: Rede ou configuração indisponível }
   /api/orders:
+    get:
+      tags: [Ordens]
+      summary: Histórico de pagamentos do usuário autenticado
+      description: Inclui ordens pendentes, em processamento e confirmadas, da mais recente à mais antiga. A confirmação do pagamento não significa emissão confirmada.
+      security:
+        - PrivyBearer: []
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+        - in: query
+          name: cursor
+          description: nextCursor retornado pela página anterior.
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Página do histórico sem identificadores internos de pagamento.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, createdAt, quantity, amountCents, paymentStatus, issuanceStatus]
+                      properties:
+                        id: { type: string, format: uuid }
+                        createdAt: { type: string, format: date-time }
+                        quantity: { type: integer }
+                        amountCents: { type: integer }
+                        paymentStatus: { type: string, enum: [AWAITING_PAYMENT, PROCESSING, CONFIRMED] }
+                        issuanceStatus: { type: string, nullable: true, enum: [PENDING, PREPARING, SIGNED, CONFIRMED, FAILED] }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
     post:
       tags: [Ordens]
       summary: Criar ou recuperar uma ordem fictícia
@@ -384,6 +424,10 @@ components:
         unitPriceCents: { type: integer, minimum: 1, example: 1000 }
         amountCents: { type: integer, minimum: 1, example: 1000 }
         status: { type: string, enum: [PENDING_PAYMENT, PAYMENT_CONFIRMED] }
+        paymentStatus:
+          type: string
+          enum: [AWAITING_PAYMENT, PROCESSING, CONFIRMED]
+          description: PROCESSING indica pagamento aceito pelo simulador aguardando webhook; CONFIRMED não significa emissão concluída.
         txid: { type: string, format: uuid, nullable: true }
         expiresAt: { type: string, format: date-time, nullable: true, description: Vencimento da cobrança; null quando ainda não registrado ou em ordens antigas. }
         issuance:

@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { expect, jest, test } from "@jest/globals";
 import { Orders, OrderConflict, OrderNotFound, type Order, type OrderRepository, type PaymentEvent, type PixGateway } from "../src/modules/investments/application/orders";
 import { createPixWebhookHandler } from "../src/modules/investments/http/pix-webhook-controller";
-import { createOrdersHandler } from "../src/modules/investments/http/orders-controller";
+import { createOrdersHandler, createOrderHistoryHandler } from "../src/modules/investments/http/orders-controller";
 import { PixSimulator } from "../src/modules/investments/infrastructure/pix-simulator";
 
 const userId = "205af1b9-d0d6-40b5-a210-d5e5e4a49eb0";
@@ -12,8 +12,10 @@ function fixture() {
   const repo: OrderRepository = {
     findByKey: async (user, k) => rows.find(o => o.userId === user && o.idempotencyKey === k) ?? null,
     findOwned: async (id, user) => rows.find(o => o.userId === user && o.id === id) ?? null,
-    create: async (order) => { rows.push({ ...order }); return rows[rows.length - 1]; },
+    listOwned: async (user, limit, before) => { const own = rows.filter(o => o.userId === user).reverse(); const start = before ? own.findIndex(o => o.id === before) + 1 : 0; return own.slice(start, start + limit); },
+    create: async (order) => { rows.push({ ...order, createdAt: new Date() }); return rows[rows.length - 1]; },
     setTxid: async (id, txid, expiresAt) => { const o = rows.find(r => r.id === id)!; o.txid = txid; o.chargeExpiresAt = expiresAt; return o; },
+    markPaymentRequested: async (id, user) => { const order = rows.find(o => o.id === id && o.userId === user)!; order.paymentRequestedAt ??= new Date(); },
     confirmPayment: async (e) => {
       const o = rows.find(r => r.id === e.externalId && r.txid === e.txid && r.amountCents === e.amountCents && r.payerAccountId === e.payerAccountId && r.recipientAccountId === e.recipientAccountId);
       if (!o) return false; o.status = "PAYMENT_CONFIRMED"; return true;
@@ -34,6 +36,41 @@ test("cria ordem congelada e reaproveita chave; outro usuário não pode pagar",
   expect(counts().payments).toBe(0);
   await service.pay(userId, first.id);
   expect(first.status).toBe("PENDING_PAYMENT");
+});
+
+test("pagamento aceito fica em processamento até o webhook e não regride na repetição", async () => {
+  const { service, repo } = fixture();
+  const order = await service.create(userId, key, 1);
+  const handler = createOrdersHandler(() => ({ execute: async () => ({ user: { id: userId } }) }), () => service, "get");
+  const request = () => new Request("http://localhost", { headers: { Authorization: "Bearer token" } });
+  expect((await (await handler(request(), order.id)).json()).order.paymentStatus).toBe("AWAITING_PAYMENT");
+  await service.pay(userId, order.id);
+  expect((await (await handler(request(), order.id)).json()).order).toMatchObject({ status: "PENDING_PAYMENT", paymentStatus: "PROCESSING" });
+  await repo.confirmPayment({ eventId: "event-1", type: "charge.paid", txid: order.txid!, externalId: order.id, payerAccountId: order.payerAccountId, recipientAccountId: order.recipientAccountId, amountCents: order.amountCents, status: "PAID" });
+  await repo.markPaymentRequested(order.id, userId);
+  expect((await (await handler(request(), order.id)).json()).order.paymentStatus).toBe("CONFIRMED");
+});
+
+test("histórico é autenticado, limitado ao proprietário e paginado sem dados internos", async () => {
+  const { service } = fixture();
+  const first = await service.create(userId, key, 1);
+  await service.pay(userId, first.id);
+  await service.create(userId, "b61a71d1-b9fd-42d0-ae71-f23c56b98753", 2);
+  const other = await service.create("outro-usuário", key, 1);
+  const handler = createOrderHistoryHandler(() => ({ execute: async () => ({ user: { id: userId } }) }), () => service);
+  const request = (query = "", authorized = true) => new Request(`http://localhost/api/orders${query}`, { headers: authorized ? { Authorization: "Bearer token" } : {} });
+  expect((await handler(request("", false))).status).toBe(401);
+  expect((await handler(request("?limit=51"))).status).toBe(400);
+  expect((await handler(request(`?cursor=${other.id}`))).status).toBe(404);
+  const page = await (await handler(request("?limit=1"))).json();
+  expect(page.items).toHaveLength(1);
+  expect(page.items[0]).toMatchObject({ amountCents: 2000, paymentStatus: "AWAITING_PAYMENT" });
+  expect(page.items[0]).not.toHaveProperty("txid");
+  expect(page.items[0]).not.toHaveProperty("payerAccountId");
+  const next = await (await handler(request(`?limit=1&cursor=${page.nextCursor}`))).json();
+  expect(next.items).toHaveLength(1);
+  expect(next.items[0]).toMatchObject({ id: first.id, paymentStatus: "PROCESSING" });
+  expect(next.nextCursor).toBeNull();
 });
 
 test("consulta não expõe a transação assinada", async () => {

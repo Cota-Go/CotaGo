@@ -6,7 +6,7 @@ import { PrismaClient } from "../generated/prisma/client";
 import { Orders } from "../src/modules/investments/application/orders";
 import { PrismaOrders } from "../src/modules/investments/infrastructure/prisma-orders";
 import { PixSimulator } from "../src/modules/investments/infrastructure/pix-simulator";
-import { createOrdersHandler } from "../src/modules/investments/http/orders-controller";
+import { createOrdersHandler, createOrderHistoryHandler } from "../src/modules/investments/http/orders-controller";
 import { createPixWebhookHandler } from "../src/modules/investments/http/pix-webhook-controller";
 
 // Opt-in: only disposable databases and a simulator started with these test credentials.
@@ -30,9 +30,12 @@ e2e("ordem HTTP e simulador real confirmam webhook sem débito duplicado ou sald
   const create = createOrdersHandler(reader, () => orders, "create");
   const get = createOrdersHandler(reader, () => orders, "get");
   const pay = createOrdersHandler(reader, () => orders, "pay");
+  const history = createOrderHistoryHandler(reader, () => orders);
   const webhook = createPixWebhookHandler(() => repo, () => webhookSecret);
   let received: { body: string; signature: string } | undefined;
   let targetOrderId: string | undefined;
+  let releaseWebhook!: () => void;
+  const webhookGate = new Promise<void>(resolve => { releaseWebhook = resolve; });
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = []; for await (const chunk of req) chunks.push(Buffer.from(chunk));
     const body = Buffer.concat(chunks).toString("utf8");
@@ -41,9 +44,11 @@ e2e("ordem HTTP e simulador real confirmam webhook sem débito duplicado ou sald
     let response: Response;
     const match = /^\/api\/orders\/([^/]+)(\/pay)?$/.exec(req.url ?? "");
     if (req.url === "/api/webhooks/pix") {
+      if (targetOrderId && JSON.parse(body).externalId === targetOrderId) await webhookGate;
       response = await webhook(request);
       if (response.status === 200 && targetOrderId && JSON.parse(body).externalId === targetOrderId) received = { body, signature: headers.get("x-pix-signature") ?? "" };
     }
+    else if (req.url?.startsWith("/api/orders") && !match && req.method === "GET") response = await history(request);
     else if (req.url === "/api/orders") response = await create(request);
     else if (match) response = match[2] ? await pay(request, match[1]) : await get(request, match[1]);
     else response = new Response(null, { status: 404 });
@@ -64,10 +69,21 @@ e2e("ordem HTTP e simulador real confirmam webhook sem débito duplicado ou sald
     expect((await fetch(`${base}/api/orders/${order.id}`, { headers: { Authorization: "Bearer other-test-token" } })).status).toBe(404);
     const investorId = `investor-${userId}`; const before = await account(investorId); const custodyBefore = await account(custody);
     expect((await fetch(`${base}/api/orders/${order.id}/pay`, { method: "POST", headers: auth })).status).toBe(200);
+    const processing = await (await fetch(`${base}/api/orders/${order.id}`, { headers: auth })).json() as { order: { paymentStatus: string; status: string } };
+    expect(processing.order).toMatchObject({ paymentStatus: "PROCESSING", status: "PENDING_PAYMENT" });
+    expect(await prisma.shareIssuance.findUnique({ where: { orderId: order.id } })).toBeNull();
+    const historyResult = await (await fetch(`${base}/api/orders?limit=1`, { headers: auth })).json() as { items: Array<Record<string, unknown>> };
+    expect(historyResult.items[0]).toMatchObject({ id: order.id, amountCents: 1000, paymentStatus: "PROCESSING" });
+    expect(historyResult.items[0]).not.toHaveProperty("txid");
+    const otherHistory = await (await fetch(`${base}/api/orders`, { headers: { Authorization: "Bearer other-test-token" } })).json() as { items: unknown[] };
+    expect(otherHistory.items).toHaveLength(0);
     expect((await fetch(`${base}/api/orders/${order.id}/pay`, { method: "POST", headers: auth })).status).toBe(200);
+    releaseWebhook();
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline && (!received || (await prisma.investmentOrder.findUniqueOrThrow({ where: { id: order.id } })).status !== "PAYMENT_CONFIRMED")) await new Promise(resolve => setTimeout(resolve, 250));
     expect((await prisma.investmentOrder.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("PAYMENT_CONFIRMED");
+    const confirmed = await (await fetch(`${base}/api/orders/${order.id}`, { headers: auth })).json() as { order: { paymentStatus: string } };
+    expect(confirmed.order.paymentStatus).toBe("CONFIRMED");
     expect((await account(investorId)).balanceCents).toBe(before.balanceCents - 1000);
     expect((await account(custody)).balanceCents).toBe(custodyBefore.balanceCents + 1000);
     expect(received).toBeDefined();
@@ -90,6 +106,11 @@ e2e("ordem HTTP e simulador real confirmam webhook sem débito duplicado ou sald
     expect((await account(investorId)).balanceCents).toBe(before.balanceCents - 1000);
     expect((await prisma.investmentOrder.findUniqueOrThrow({ where: { id: expensive.order.id } })).status).toBe("PENDING_PAYMENT");
     expect(await prisma.shareIssuance.findUnique({ where: { orderId: expensive.order.id } })).toBeNull();
+    const firstPage = await (await fetch(`${base}/api/orders?limit=1`, { headers: auth })).json() as { items: Array<{ id: string }>; nextCursor: string };
+    expect(firstPage.items[0].id).toBe(expensive.order.id);
+    const secondPage = await (await fetch(`${base}/api/orders?limit=1&cursor=${firstPage.nextCursor}`, { headers: auth })).json() as { items: Array<{ id: string }>; nextCursor: string | null };
+    expect(secondPage.items[0].id).toBe(order.id);
+    expect(secondPage.nextCursor).toBeNull();
     // Sem carteira associada, não confirma parcialmente o pagamento nem agenda emissão.
     const noWalletUser = randomUUID(); const noWalletOrder = randomUUID(); const missingWalletTxid = randomUUID();
     await prisma.user.create({ data: { id: noWalletUser, privyUserId: `e2e-${noWalletUser}` } });
@@ -101,6 +122,7 @@ e2e("ordem HTTP e simulador real confirmam webhook sem débito duplicado ou sald
     expect((await prisma.investmentOrder.findUniqueOrThrow({ where: { id: noWalletOrder } })).status).toBe("PENDING_PAYMENT");
     expect(await prisma.shareIssuance.findUnique({ where: { orderId: noWalletOrder } })).toBeNull();
   } finally {
+    releaseWebhook();
     await new Promise<void>(resolve => server.close(() => resolve()));
     await prisma.$disconnect();
   }

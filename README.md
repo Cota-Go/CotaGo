@@ -21,8 +21,8 @@ O preço inicial previsto é de R$ 10 por cota inteira, configurável. A jornada
 | API | Estrutura Next.js com endpoint de saúde e sessão que valida a identidade e recupera ou provisiona a carteira pelo Privy. O fluxo HTTP local foi testado com conta fictícia do Privy; a jornada no aparelho ainda precisa de validação. |
 | Banco de dados | Schema e migrations Prisma para usuários e carteiras; PostgreSQL local em Docker. A API não armazena senhas nem chaves privadas. |
 | Testes | Testes de identidade, vínculo da carteira e sessão com Jest, incluindo integração com PostgreSQL local e tokens de teste. |
-| Pix simulado | Serviço independente com contas e saldos fictícios, cobrança, transferência e webhook autenticado; a ordem passa a pagamento confirmado após receber o evento. A emissão de cotas ainda não está integrada. |
-| Tokens e recibo | Contrato e processador de emissão testados em rede simulada local, com recuperação após perda de resposta; publicação e validação na Base Sepolia e recibo ainda não implementados. |
+| Pix simulado | Serviço independente com contas e saldos fictícios, cobrança, transferência e webhook autenticado; o pagamento confirmado prepara a emissão das cotas. |
+| Tokens e recibo | Contrato DEV publicado na Base Sepolia; três ordens confirmadas foram emitidas e verificadas na rede. O app apresenta o comprovante após a confirmação; a jornada completa no aparelho ainda precisa de validação. |
 | Internet Banking e iOS | Fora da prioridade inicial; sem entrega validada. |
 
 Ainda não há demonstração completa, APK validado em aparelho físico ou medição comprovada dos 60 segundos. O controle da carteira pelo usuário ainda precisa ser confirmado no aparelho.
@@ -39,7 +39,7 @@ API de investimentos (Next.js) ── PostgreSQL
         │
         ├── Privy: identidade e carteira
         ├── Pix fictício (HTTP e webhook) ── PostgreSQL próprio
-        └── Base Sepolia: emissão prevista
+        └── Base Sepolia DEV: emissão de cotas fictícias
 ```
 
 ## Como avaliar a estrutura local
@@ -51,6 +51,8 @@ npm run dev
 ```
 
 O comando constrói e inicia a API, o simulador e os bancos locais. Os containers aplicam as migrations pendentes aos respectivos bancos Docker locais na inicialização. Na primeira execução, são criados segredos aleatórios em `CotaGo-Backend/.env.pix.local`, arquivo ignorado pelo Git; não os use em outros ambientes. Acesse [localhost:3000/api/health](http://localhost:3000/api/health) para verificar a resposta da API. Esse endpoint não testa a conexão com o banco. O aplicativo mobile é iniciado separadamente; os passos e requisitos estão em seu README.
+
+Para testar também a emissão real de tokens fictícios na Base Sepolia DEV, configure `.env.issuance.local` como descrito no README do backend e execute `npm run dev:chain` na raiz. Esse comando inclui um processador separado que envia transações para a testnet após pagamentos simulados confirmados. O comando `npm run dev` não o inicia; se ele já estiver rodando em segundo plano, use `npm run issuance:stop` para encerrá-lo. Não rode outro processador com a mesma carteira emissora ao mesmo tempo.
 
 As rotas de ordens exigem uma sessão Privy válida e a configuração do backend. Elas criam uma cobrança fictícia, permitem simular o pagamento e consultar a confirmação; `PAYMENT_CONFIRMED` confirma apenas o pagamento simulado, não a emissão de cotas. A coleção [CotaGo - Pix fictício e ordens (local)](https://go.postman.co/collection/60658148-c8250e1d-f619-48f1-abcf-640b303caeae) reúne as requisições. Configure tokens apenas no valor local do Postman.
 

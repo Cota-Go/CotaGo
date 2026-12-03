@@ -6,7 +6,37 @@ type Reader = { execute(token: string, resource: "user"): Promise<{ user: { id: 
 type Service = Pick<Orders, "create" | "get" | "pay">;
 function publicOrder(order: Order) {
   const issuance = order.issuance ? { status: order.issuance.status, chainId: order.issuance.chainId, transactionHash: order.issuance.transactionHash } : null;
-  return { id: order.id, quantity: order.quantity, unitPriceCents: order.unitPriceCents, amountCents: order.amountCents, status: order.status, txid: order.txid, expiresAt: order.chargeExpiresAt, issuance, simulated: true };
+  return { id: order.id, quantity: order.quantity, unitPriceCents: order.unitPriceCents, amountCents: order.amountCents, status: order.status, paymentStatus: paymentStatus(order), txid: order.txid, expiresAt: order.chargeExpiresAt, issuance, simulated: true };
+}
+function paymentStatus(order: Order) {
+  if (order.status === "PAYMENT_CONFIRMED") return "CONFIRMED";
+  if (order.paymentRequestedAt) return "PROCESSING";
+  return "AWAITING_PAYMENT";
+}
+
+export function createOrderHistoryHandler(getReader: () => Reader, getOrders: () => Pick<Orders, "list">) {
+  return async (request: Request) => {
+    const headers = { "Cache-Control": "no-store" };
+    const token = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") ?? "");
+    if (!token) return Response.json({ error: "Autenticação necessária." }, { status: 401, headers });
+    const params = new URL(request.url).searchParams;
+    const rawLimit = params.get("limit") ?? "20";
+    const before = params.get("cursor") ?? undefined;
+    if (!/^(?:[1-9]|[1-4][0-9]|50)$/.test(rawLimit) || (before !== undefined && !uuid.test(before))) {
+      return Response.json({ error: "Parâmetros de consulta inválidos." }, { status: 400, headers });
+    }
+    try {
+      const identity = await getReader().execute(token[1], "user");
+      if (!identity) return Response.json({ error: "Usuário não encontrado." }, { status: 404, headers });
+      const { items, nextCursor } = await getOrders().list(identity.user.id, Number(rawLimit), before);
+      return Response.json({ items: items.map(order => ({ id: order.id, createdAt: order.createdAt, quantity: order.quantity, amountCents: order.amountCents, paymentStatus: paymentStatus(order), issuanceStatus: order.issuance?.status ?? null })), nextCursor }, { headers });
+    } catch (error) {
+      if (error instanceof InvalidSessionError) return Response.json({ error: "Sessão inválida ou expirada." }, { status: 401, headers });
+      if (error instanceof WalletNotReadyError) return Response.json({ error: "Carteira ainda não está pronta." }, { status: 409, headers });
+      if (error instanceof OrderNotFound) return Response.json({ error: "Histórico não encontrado." }, { status: 404, headers });
+      return Response.json({ error: "Não foi possível consultar o histórico." }, { status: 503, headers });
+    }
+  };
 }
 export function createOrdersHandler(getReader: () => Reader, getOrders: () => Service, action: "create" | "get" | "pay") {
   return async (request: Request, id?: string) => {

@@ -29,6 +29,7 @@ model InvestmentOrder {
   recipientAccountId String   @map("recipient_account_id")
   txid               String?  @unique
   chargeExpiresAt    DateTime? @map("charge_expires_at")
+  paymentRequestedAt DateTime? @map("payment_requested_at")
   status             String   @default("PENDING_PAYMENT")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
@@ -36,6 +37,7 @@ model InvestmentOrder {
   issuance           ShareIssuance?
 
   @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt, id])
   @@map("investment_orders")
 }
 

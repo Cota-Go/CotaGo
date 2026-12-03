@@ -28,6 +28,29 @@ services:
         condition: service_healthy
       pix-db:
         condition: service_healthy
+  issuance-worker:
+    profiles: [chain]
+    image: cotago-dev-api
+    build:
+      context: .
+      target: development
+    command: ["./node_modules/.bin/tsx", "scripts/issuance-worker.ts"]
+    env_file:
+      - path: .env.issuance.local
+        required: true
+    environment:
+      NODE_ENV: development
+      COTAGO_ENV: local
+      DATABASE_URL: postgresql://cotago:cotago_local@investments-db:5432/investments
+    volumes:
+      - ./src:/app/src:ro
+      - ./scripts:/app/scripts:ro
+    depends_on:
+      api:
+        condition: service_started
+      investments-db:
+        condition: service_healthy
+    restart: unless-stopped
   pix-simulator:
     build:
       context: ../CotaGo-Pix-Simulator

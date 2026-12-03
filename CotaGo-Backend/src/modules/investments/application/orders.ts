@@ -5,14 +5,18 @@ export type Order = {
   unitPriceCents: number; amountCents: number; payerAccountId: string;
   recipientAccountId: string; txid: string | null; status: string;
   chargeExpiresAt: Date | null;
+  paymentRequestedAt?: Date | null;
+  createdAt?: Date;
   issuance?: { status: string; chainId: number | null; transactionHash: string | null } | null;
 };
 export type PaymentEvent = { eventId: string; type: "charge.paid"; txid: string; externalId: string; payerAccountId: string; recipientAccountId: string; amountCents: number; status: "PAID" };
 export interface OrderRepository {
   findByKey(userId: string, key: string): Promise<Order | null>;
   findOwned(id: string, userId: string): Promise<Order | null>;
+  listOwned(userId: string, limit: number, before?: string): Promise<Order[]>;
   create(order: Order): Promise<Order>;
   setTxid(id: string, txid: string, expiresAt: Date): Promise<Order>;
+  markPaymentRequested(id: string, userId: string): Promise<void>;
   confirmPayment(event: PaymentEvent): Promise<boolean>;
 }
 export interface PixGateway {
@@ -56,10 +60,21 @@ export class Orders {
     if (!order) throw new OrderNotFound();
     return order;
   }
+  async list(userId: string, limit: number, before?: string) {
+    if (before && !(await this.repo.findOwned(before, userId))) throw new OrderNotFound();
+    const orders = await this.repo.listOwned(userId, limit + 1, before);
+    const hasMore = orders.length > limit;
+    const items = orders.slice(0, limit);
+    return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
+  }
   async pay(userId: string, id: string): Promise<Order> {
     const order = await this.get(userId, id);
     if (!order.txid) throw new OrderConflict();
-    if (order.status !== "PAYMENT_CONFIRMED") await this.pix.pay(order.txid, order.payerAccountId);
+    if (order.status !== "PAYMENT_CONFIRMED") {
+      await this.pix.pay(order.txid, order.payerAccountId);
+      // O simulador aceitou o pagamento; apenas o webhook pode confirmá-lo.
+      await this.repo.markPaymentRequested(id, userId);
+    }
     return (await this.repo.findOwned(id, userId))!;
   }
 }
