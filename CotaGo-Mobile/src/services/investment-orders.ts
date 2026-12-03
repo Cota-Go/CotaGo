@@ -9,6 +9,11 @@ export type InvestmentOrder = {
   status: 'PENDING_PAYMENT' | 'PAYMENT_CONFIRMED';
   txid: string | null;
   expiresAt?: string | null;
+  issuance?: {
+    status: 'PENDING' | 'PREPARING' | 'SIGNED' | 'CONFIRMED' | 'FAILED';
+    chainId: number | null;
+    transactionHash: string | null;
+  } | null;
   simulated: true;
 };
 
@@ -22,6 +27,23 @@ export class ChargeExpiredError extends Error {
 }
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') ?? '';
+
+export async function shareBalanceRequest(token: string): Promise<string> {
+  if (!apiUrl) throw new Error('Configure o endereço da API para continuar.');
+  let url: URL;
+  try { url = new URL(apiUrl); } catch { throw new Error('O endereço da API é inválido.'); }
+  if (url.protocol !== 'https:' && !(__DEV__ && url.protocol === 'http:')) throw new Error('O endereço da API precisa usar HTTPS.');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(`${apiUrl}/api/wallets/me/shares`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal });
+    if (response.status === 401) throw new Error('Sua sessão expirou. Entre novamente.');
+    if (!response.ok) throw new Error('Não foi possível consultar suas cotas.');
+    const data: unknown = await response.json();
+    if (!data || typeof data !== 'object' || !('quantity' in data) || typeof data.quantity !== 'string' || !/^(0|[1-9][0-9]*)$/.test(data.quantity) || !('network' in data) || data.network !== 'base-sepolia' || !('simulated' in data) || data.simulated !== true) throw new Error('Não foi possível validar o saldo de cotas.');
+    return data.quantity;
+  } finally { clearTimeout(timeout); }
+}
 
 function storageKey(userId: string) {
   return `purchase_${QuickCrypto.createHash('sha256').update(`${apiUrl}:${userId}`).digest('hex')}`;
@@ -87,6 +109,15 @@ export async function orderRequest(token: string, path: string, options: { metho
   if (typeof order.id !== 'string' || typeof order.quantity !== 'number' || typeof order.unitPriceCents !== 'number' ||
       typeof order.amountCents !== 'number' || !['PENDING_PAYMENT', 'PAYMENT_CONFIRMED'].includes(order.status ?? '') || order.simulated !== true) {
     throw new Error('A resposta da API é inválida.');
+  }
+  if (order.issuance != null) {
+    const issuance = order.issuance;
+    if (!['PENDING', 'PREPARING', 'SIGNED', 'CONFIRMED', 'FAILED'].includes(issuance.status) ||
+        (issuance.chainId !== null && !Number.isInteger(issuance.chainId)) ||
+        (issuance.transactionHash !== null && !/^0x[0-9a-fA-F]{64}$/.test(issuance.transactionHash)) ||
+        (issuance.status === 'CONFIRMED' && (issuance.chainId !== 84532 || !issuance.transactionHash))) {
+      throw new Error('Não foi possível validar o estado da emissão. Consulte novamente.');
+    }
   }
   return order as InvestmentOrder;
 }

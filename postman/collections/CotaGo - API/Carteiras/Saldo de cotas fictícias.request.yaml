@@ -1,0 +1,7 @@
+$kind: http-request
+description: Consulta na Base Sepolia o saldo de cotas da carteira verificada do usuário autenticado. Requer token Privy e não aceita endereço fornecido pelo cliente.
+url: "{{base_url}}/api/wallets/me/shares"
+method: GET
+headers:
+  Authorization: Bearer {{privy_access_token}}
+order: 2000

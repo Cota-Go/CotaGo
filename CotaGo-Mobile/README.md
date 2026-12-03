@@ -11,7 +11,9 @@ Aplicativo Android da prova de conceito de cotas tokenizadas. O acesso usa o SDK
 
 ## Testar o pagamento fictício no aplicativo
 
-Com o backend e o simulador locais iniciados pelo `npm run dev` na raiz, entre no aplicativo e abra **Carteira**. Escolha a quantidade, gere a cobrança e confira o valor apresentado pela API antes de selecionar **Simular pagamento**. Consulte o status até a confirmação. A cobrança e o saldo são fictícios: não use aplicativo bancário para pagá-la. A confirmação não significa que cotas foram emitidas; essa etapa ainda está pendente.
+A carteira é a primeira tela após o acesso. O cartão **Minhas cotas** consulta o saldo do contrato na Base Sepolia por meio da API autenticada; a rede indisponível aparece como erro, não como saldo zero. O botão **Atualizar cotas** consulta novamente. A aba **Conta** mantém as opções de acesso.
+
+Com o backend e o simulador locais iniciados pelo `npm run dev` na raiz, entre no aplicativo e abra **Carteira**. Escolha a quantidade, gere a cobrança e confira o valor apresentado pela API antes de selecionar **Simular pagamento**. Consulte o status até a confirmação. A cobrança e o saldo são fictícios: não use aplicativo bancário para pagá-la. A confirmação do pagamento não significa que cotas foram emitidas: a tela acompanha separadamente o estado retornado pela API. O comprovante de teste aparece somente após a emissão confirmada na Base Sepolia; para isso o processador de emissão DEV deve estar configurado e em execução, conforme o README do backend. O fluxo completo em aparelho físico e o recibo ainda precisam de validação.
 
 O aplicativo guarda neste aparelho a intenção de compra por usuário e endereço da API, para poder recuperar a mesma ordem se houver interrupção. Para o Android físico, configure `EXPO_PUBLIC_API_URL` com `http://IP-DO-COMPUTADOR:3000` em `.env.local`, usando uma rede local confiável e o IP acessível do computador. Reinicie o Metro após alterar a variável. Não coloque chaves do simulador ou segredos nessa configuração pública.
 

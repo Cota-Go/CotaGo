@@ -10,6 +10,8 @@ services:
         required: false
       - path: .env.pix.local
         required: false
+      - path: .env.chain.local
+        required: false
     ports:
       - "3000:3000"
     environment:

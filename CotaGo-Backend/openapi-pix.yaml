@@ -11,10 +11,34 @@ servers:
   - url: http://localhost:3000
     description: API de investimentos local
 tags:
+  - name: Carteiras
   - name: Ordens
   - name: Webhook interno
   - name: Simulador interno
 paths:
+  /api/wallets/me/shares:
+    get:
+      tags: [Carteiras]
+      summary: Consultar saldo de cotas fictícias da carteira autenticada
+      description: Consulta balanceOf na Base Sepolia, usando a carteira verificada pelo servidor. A quantidade é uma string decimal inteira.
+      security:
+        - PrivyBearer: []
+      responses:
+        '200':
+          description: Saldo consultado na rede de testes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [quantity, network, simulated]
+                properties:
+                  quantity: { type: string, pattern: '^(0|[1-9][0-9]*)$', example: '14' }
+                  network: { type: string, enum: [base-sepolia] }
+                  simulated: { type: boolean, enum: [true] }
+        '401': { description: Sessão ausente ou inválida }
+        '404': { description: Carteira não encontrada }
+        '409': { description: Carteira ainda não está pronta }
+        '503': { description: Rede ou configuração indisponível }
   /api/orders:
     post:
       tags: [Ordens]
