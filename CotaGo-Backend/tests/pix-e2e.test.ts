@@ -21,6 +21,8 @@ e2e("ordem HTTP e simulador real confirmam webhook sem débito duplicado ou sald
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
   const userId = randomUUID(); const otherId = randomUUID(); const custody = `custody-${randomUUID()}`;
   await prisma.user.create({ data: { id: userId, privyUserId: `e2e-${userId}` } });
+  const walletAddress = `0x${userId.replaceAll("-", "").padEnd(40, "0")}`;
+  await prisma.wallet.create({ data: { userId, chainType: "ethereum", address: walletAddress } });
   const repo = new PrismaOrders(prisma);
   const orders = new Orders(repo, new PixSimulator("http://127.0.0.1:3101", apiKey, "local"), custody);
   // The identity provider is deliberately fake; this test does not exercise Privy.
@@ -56,6 +58,7 @@ e2e("ordem HTTP e simulador real confirmam webhook sem débito duplicado ou sald
     const response = await requestOrder(1, key); expect(response.status).toBe(201);
     const { order } = await response.json() as { order: { id: string; txid: string; status: string } };
     targetOrderId = order.id;
+    expect(await prisma.shareIssuance.findUnique({ where: { orderId: order.id } })).toBeNull();
     const retry = await (await requestOrder(1, key)).json() as { order: { id: string; txid: string } };
     expect(retry.order).toMatchObject({ id: order.id, txid: order.txid });
     expect((await fetch(`${base}/api/orders/${order.id}`, { headers: { Authorization: "Bearer other-test-token" } })).status).toBe(404);
@@ -73,12 +76,27 @@ e2e("ordem HTTP e simulador real confirmam webhook sem débito duplicado ou sald
     const concurrentReplays = await Promise.all([replay(), replay()]);
     expect(concurrentReplays.map(response => response.status)).toEqual([200, 200]);
     expect((await prisma.investmentOrder.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("PAYMENT_CONFIRMED");
+    const issuance = await prisma.shareIssuance.findUniqueOrThrow({ where: { orderId: order.id } });
+    expect(issuance).toMatchObject({ walletAddress, quantity: 1, status: "PENDING" });
+    expect(issuance.paymentId).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(await prisma.shareIssuance.count({ where: { orderId: order.id } })).toBe(1);
     expect((await account(investorId)).balanceCents).toBe(before.balanceCents - 1000);
     expect((await account(custody)).balanceCents).toBe(custodyBefore.balanceCents + 1000);
     const expensive = await (await requestOrder(100, randomUUID())).json() as { order: { id: string } };
     expect((await fetch(`${base}/api/orders/${expensive.order.id}/pay`, { method: "POST", headers: auth })).status).toBe(409);
     expect((await account(investorId)).balanceCents).toBe(before.balanceCents - 1000);
     expect((await prisma.investmentOrder.findUniqueOrThrow({ where: { id: expensive.order.id } })).status).toBe("PENDING_PAYMENT");
+    expect(await prisma.shareIssuance.findUnique({ where: { orderId: expensive.order.id } })).toBeNull();
+    // Sem carteira associada, não confirma parcialmente o pagamento nem agenda emissão.
+    const noWalletUser = randomUUID(); const noWalletOrder = randomUUID(); const missingWalletTxid = randomUUID();
+    await prisma.user.create({ data: { id: noWalletUser, privyUserId: `e2e-${noWalletUser}` } });
+    await prisma.investmentOrder.create({ data: {
+      id: noWalletOrder, userId: noWalletUser, idempotencyKey: randomUUID(), quantity: 1,
+      unitPriceCents: 1000, amountCents: 1000, payerAccountId: "test-payer", recipientAccountId: "test-custody", txid: missingWalletTxid,
+    } });
+    await expect(repo.confirmPayment({ eventId: randomUUID(), type: "charge.paid", status: "PAID", externalId: noWalletOrder, txid: missingWalletTxid, payerAccountId: "test-payer", recipientAccountId: "test-custody", amountCents: 1000 })).rejects.toThrow();
+    expect((await prisma.investmentOrder.findUniqueOrThrow({ where: { id: noWalletOrder } })).status).toBe("PENDING_PAYMENT");
+    expect(await prisma.shareIssuance.findUnique({ where: { orderId: noWalletOrder } })).toBeNull();
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
     await prisma.$disconnect();

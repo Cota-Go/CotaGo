@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { PrismaClient } from "../../../../generated/prisma/client";
 import type { Order, OrderRepository, PaymentEvent } from "../application/orders";
 
@@ -13,12 +14,21 @@ export class PrismaOrders implements OrderRepository {
     return this.prisma.investmentOrder.findUniqueOrThrow({ where: { id } });
   }
   async confirmPayment(event: PaymentEvent) {
-    // O mesmo evento pode ser entregue muitas vezes. Apenas os dados congelados
-    // na ordem são aceitos; a atualização é atômica e não dispara emissão.
-    const result = await this.prisma.investmentOrder.updateMany({
-      where: { id: event.externalId, txid: event.txid, payerAccountId: event.payerAccountId, recipientAccountId: event.recipientAccountId, amountCents: event.amountCents, status: { in: ["PENDING_PAYMENT", "PAYMENT_CONFIRMED"] } },
-      data: { status: "PAYMENT_CONFIRMED" },
+    // A confirmação e o registro de trabalho são atômicos. Não há RPC nesta transação.
+    return this.prisma.$transaction(async (tx) => {
+      const result = await tx.investmentOrder.updateMany({
+        where: { id: event.externalId, txid: event.txid, payerAccountId: event.payerAccountId, recipientAccountId: event.recipientAccountId, amountCents: event.amountCents, status: { in: ["PENDING_PAYMENT", "PAYMENT_CONFIRMED"] } },
+        data: { status: "PAYMENT_CONFIRMED" },
+      });
+      if (result.count !== 1) return false;
+      const existing = await tx.shareIssuance.findUnique({ where: { orderId: event.externalId } });
+      if (existing) return true;
+      const order = await tx.investmentOrder.findUniqueOrThrow({ where: { id: event.externalId } });
+      const wallet = await tx.wallet.findUnique({ where: { userId_chainType: { userId: order.userId, chainType: "ethereum" } } });
+      if (!wallet) throw new Error("Carteira associada não encontrada");
+      const paymentId = `0x${createHash("sha256").update(`cotago:pix:${order.id}:${event.txid}`, "utf8").digest("hex")}`;
+      await tx.shareIssuance.create({ data: { orderId: order.id, paymentId, walletAddress: wallet.address, quantity: order.quantity } });
+      return true;
     });
-    return result.count === 1;
   }
 }

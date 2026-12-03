@@ -33,9 +33,24 @@ model InvestmentOrder {
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
   user               User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  issuance           ShareIssuance?
 
   @@unique([userId, idempotencyKey])
   @@map("investment_orders")
+}
+
+// Registro durável preparado pela confirmação do pagamento. Não representa emissão concluída.
+model ShareIssuance {
+  orderId       String   @id @map("order_id") @db.Uuid
+  paymentId     String   @unique @map("payment_id") @db.VarChar(66)
+  walletAddress String   @map("wallet_address")
+  quantity      Int
+  status        String   @default("PENDING")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  order         InvestmentOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@map("share_issuances")
 }
 
 model Wallet {
