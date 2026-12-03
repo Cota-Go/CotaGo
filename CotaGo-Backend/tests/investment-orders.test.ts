@@ -36,6 +36,17 @@ test("cria ordem congelada e reaproveita chave; outro usuário não pode pagar",
   expect(first.status).toBe("PENDING_PAYMENT");
 });
 
+test("consulta não expõe a transação assinada", async () => {
+  const { service } = fixture();
+  const order = await service.create(userId, key, 1);
+  order.issuance = { status: "SIGNED", chainId: 31337, transactionHash: "0xhash", signedTransaction: "não-expor" } as NonNullable<Order["issuance"]>;
+  const handler = createOrdersHandler(() => ({ execute: async () => ({ user: { id: userId } }) }), () => service, "get");
+  const response = await handler(new Request("http://localhost", { headers: { Authorization: "Bearer token" } }), order.id);
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(result.order.issuance).toEqual({ status: "SIGNED", chainId: 31337, transactionHash: "0xhash" });
+});
+
 test("webhook rejeita assinatura inválida e dados divergentes; repetição é idempotente", async () => {
   const { service, repo } = fixture();
   const order = await service.create(userId, key, 1);

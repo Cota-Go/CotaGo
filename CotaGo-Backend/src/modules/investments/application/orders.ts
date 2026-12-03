@@ -5,6 +5,7 @@ export type Order = {
   unitPriceCents: number; amountCents: number; payerAccountId: string;
   recipientAccountId: string; txid: string | null; status: string;
   chargeExpiresAt: Date | null;
+  issuance?: { status: string; chainId: number | null; transactionHash: string | null } | null;
 };
 export type PaymentEvent = { eventId: string; type: "charge.paid"; txid: string; externalId: string; payerAccountId: string; recipientAccountId: string; amountCents: number; status: "PAID" };
 export interface OrderRepository {

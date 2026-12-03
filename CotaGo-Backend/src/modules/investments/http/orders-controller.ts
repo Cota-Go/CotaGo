@@ -5,7 +5,8 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 type Reader = { execute(token: string, resource: "user"): Promise<{ user: { id: string } } | null> };
 type Service = Pick<Orders, "create" | "get" | "pay">;
 function publicOrder(order: Order) {
-  return { id: order.id, quantity: order.quantity, unitPriceCents: order.unitPriceCents, amountCents: order.amountCents, status: order.status, txid: order.txid, expiresAt: order.chargeExpiresAt, simulated: true };
+  const issuance = order.issuance ? { status: order.issuance.status, chainId: order.issuance.chainId, transactionHash: order.issuance.transactionHash } : null;
+  return { id: order.id, quantity: order.quantity, unitPriceCents: order.unitPriceCents, amountCents: order.amountCents, status: order.status, txid: order.txid, expiresAt: order.chargeExpiresAt, issuance, simulated: true };
 }
 export function createOrdersHandler(getReader: () => Reader, getOrders: () => Service, action: "create" | "get" | "pay") {
   return async (request: Request, id?: string) => {

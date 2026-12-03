@@ -353,7 +353,7 @@ components:
       example: investidor-teste
     Order:
       type: object
-      required: [id, quantity, unitPriceCents, amountCents, status, txid, expiresAt, simulated]
+      required: [id, quantity, unitPriceCents, amountCents, status, txid, expiresAt, issuance, simulated]
       properties:
         id: { type: string, format: uuid }
         quantity: { type: integer, minimum: 1 }
@@ -362,6 +362,15 @@ components:
         status: { type: string, enum: [PENDING_PAYMENT, PAYMENT_CONFIRMED] }
         txid: { type: string, format: uuid, nullable: true }
         expiresAt: { type: string, format: date-time, nullable: true, description: Vencimento da cobrança; null quando ainda não registrado ou em ordens antigas. }
+        issuance:
+          type: object
+          nullable: true
+          description: Estado da emissão; CONFIRMED só após verificar a transação e o evento na rede configurada.
+          required: [status, chainId, transactionHash]
+          properties:
+            status: { type: string, enum: [PENDING, PREPARING, SIGNED, CONFIRMED, FAILED] }
+            chainId: { type: integer, nullable: true }
+            transactionHash: { type: string, nullable: true }
         simulated: { type: boolean, enum: [true] }
     PaymentEvent:
       type: object

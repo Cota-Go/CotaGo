@@ -4,9 +4,9 @@ import type { Order, OrderRepository, PaymentEvent } from "../application/orders
 
 export class PrismaOrders implements OrderRepository {
   constructor(private readonly prisma: PrismaClient) {}
-  findByKey(userId: string, idempotencyKey: string) { return this.prisma.investmentOrder.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } }); }
-  findOwned(id: string, userId: string) { return this.prisma.investmentOrder.findFirst({ where: { id, userId } }); }
-  create(order: Order) { return this.prisma.investmentOrder.create({ data: order }); }
+  findByKey(userId: string, idempotencyKey: string) { return this.prisma.investmentOrder.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } }, include: { issuance: { select: { status: true, chainId: true, transactionHash: true } } } }); }
+  findOwned(id: string, userId: string) { return this.prisma.investmentOrder.findFirst({ where: { id, userId }, include: { issuance: { select: { status: true, chainId: true, transactionHash: true } } } }); }
+  create({ issuance: _issuance, ...order }: Order) { return this.prisma.investmentOrder.create({ data: order }); }
   async setTxid(id: string, txid: string, expiresAt: Date) {
     // Repetições só podem associar a cobrança original à ordem.
     const result = await this.prisma.investmentOrder.updateMany({ where: { id, OR: [{ txid: null }, { txid }] }, data: { txid, chargeExpiresAt: expiresAt } });

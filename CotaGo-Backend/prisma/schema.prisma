@@ -46,6 +46,12 @@ model ShareIssuance {
   walletAddress String   @map("wallet_address")
   quantity      Int
   status        String   @default("PENDING")
+  chainId       Int?     @map("chain_id")
+  contractAddress String? @map("contract_address")
+  issuerAddress String?  @map("issuer_address")
+  transactionHash String? @unique @map("transaction_hash")
+  signedTransaction String? @map("signed_transaction")
+  confirmedBlock BigInt? @map("confirmed_block")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
   order         InvestmentOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)

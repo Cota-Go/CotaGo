@@ -80,6 +80,9 @@ e2e("ordem HTTP e simulador real confirmam webhook sem débito duplicado ou sald
     expect(issuance).toMatchObject({ walletAddress, quantity: 1, status: "PENDING" });
     expect(issuance.paymentId).toMatch(/^0x[0-9a-f]{64}$/);
     expect(await prisma.shareIssuance.count({ where: { orderId: order.id } })).toBe(1);
+    const publicResult = await (await fetch(`${base}/api/orders/${order.id}`, { headers: auth })).json() as { order: { issuance: Record<string, unknown> } };
+    expect(publicResult.order.issuance).toEqual({ status: "PENDING", chainId: null, transactionHash: null });
+    expect(publicResult.order.issuance).not.toHaveProperty("signedTransaction");
     expect((await account(investorId)).balanceCents).toBe(before.balanceCents - 1000);
     expect((await account(custody)).balanceCents).toBe(custodyBefore.balanceCents + 1000);
     const expensive = await (await requestOrder(100, randomUUID())).json() as { order: { id: string } };

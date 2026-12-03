@@ -3,6 +3,7 @@
 **/.agents/
 **/.claude/
 **/.codex/
+**/.deployments/
 skills-lock.json
 **/node_modules/
 **/.next/

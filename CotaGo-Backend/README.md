@@ -44,9 +44,35 @@ As rotas abaixo exigem `Authorization: Bearer <token Privy>` e uma sessão previ
 | GET | `/api/orders/:id` | Consulta uma ordem do usuário autenticado. |
 | POST | `/api/orders/:id/pay` | Solicita o pagamento fictício da própria ordem, sem corpo. Consulte a ordem depois: a confirmação ocorre de forma assíncrona. |
 
-As ordens passam por `PENDING_PAYMENT` e `PAYMENT_CONFIRMED`. A confirmação informa apenas que a movimentação fictícia foi reconhecida; **não há emissão de cotas nem confirmação em blockchain nesta etapa**. Se houver falha de rede ao criar a cobrança ou pagar, consulte a ordem e repita a operação usando a mesma chave de idempotência quando aplicável.
+As ordens passam por `PENDING_PAYMENT` e `PAYMENT_CONFIRMED`. A confirmação informa apenas que a movimentação fictícia foi reconhecida; ela não comprova emissão de cotas. Se houver falha de rede ao criar a cobrança ou pagar, consulte a ordem e repita a operação usando a mesma chave de idempotência quando aplicável.
 
-Ao confirmar o webhook, a API grava na mesma transação uma `ShareIssuance` pendente com a carteira Ethereum previamente associada ao usuário, quantidade e identificador de pagamento derivado da ordem e do TXID. Reentregas reutilizam o mesmo registro. Se a carteira não existir, a transação é revertida e o simulador pode reenviar o webhook. A migration inclui ordens já confirmadas e falha se não puder identificar sua carteira ou cobrança. O registro é uma preparação durável: **não existe worker, transação on-chain ou recibo implementado ainda**. `PAYMENT_CONFIRMED` continua indicando apenas o pagamento fictício.
+Ao confirmar o webhook, a API grava na mesma transação uma `ShareIssuance` pendente com a carteira Ethereum previamente associada ao usuário, quantidade e identificador de pagamento derivado da ordem e do TXID. Reentregas reutilizam o mesmo registro. Se a carteira não existir, a transação é revertida e o simulador pode reenviar o webhook. A migration inclui ordens já confirmadas e falha se não puder identificar sua carteira ou cobrança. `PAYMENT_CONFIRMED` continua indicando apenas o pagamento fictício.
+
+### Processador de emissão
+
+O comando `npm run issuance:worker` executa o processador em separado usando as variáveis privadas do ambiente do processo (`DATABASE_URL`, `COTAGO_ENV`, `ISSUANCE_CHAIN_ID`, `ISSUANCE_RPC_URL`, `ISSUANCE_PRIVATE_KEY`, `ISSUANCE_CONTRACT_ADDRESS` e, opcionalmente, `ISSUANCE_CONFIRMATIONS`). Ele não é iniciado automaticamente pelo Compose nem pelo Render. Configure uma conta emissora dedicada somente a este processador, em Base Sepolia DEV, com gás de teste; nunca use uma chave do investidor. O endereço do contrato DEV publicado consta em `packages/contracts/README.md`; o fluxo de emissão na testnet ainda precisa ser validado. Não configure mainnet.
+
+Para executar o worker no computador, prepare `.env.issuance.local` nesta pasta e use `npm run issuance:worker:dev`. O arquivo deve conter `DATABASE_URL` do banco local, `COTAGO_ENV=local`, `ISSUANCE_CHAIN_ID=84532`, `ISSUANCE_RPC_URL` da Base Sepolia, `ISSUANCE_PRIVATE_KEY` da conta emissora DEV, `ISSUANCE_CONTRACT_ADDRESS` do contrato DEV confirmado e `ISSUANCE_CONFIRMATIONS=2`. Para Alchemy, copie a URL HTTPS da rede **Base Sepolia**, incluindo a chave, para `ISSUANCE_RPC_URL`; a URL é secreta. O endereço do contrato só estará disponível após o deploy. Variáveis já definidas no terminal têm precedência sobre o arquivo. Não é necessário instalar um SDK Alchemy: o adaptador Viem já utiliza RPC. Esse arquivo é ignorado pelo Git e o worker continua separado da API e do Compose.
+
+O processador aceita Base Sepolia (`84532`, HTTPS) e, exclusivamente em `COTAGO_ENV=local`, Hardhat local (`31337`, HTTP no próprio computador). Confirma a rede via RPC, valida a permissão do emissor, persiste a transação assinada e seu hash antes de enviá-la e verifica rede, endereço, assinatura, dados, recibo, bloco canônico e evento de emissão. Repetições retransmitem os mesmos bytes. O número de confirmações padrão é 2. Uma única emissão fica ativa por banco; outras operações não devem usar a mesma conta emissora, pois poderiam disputar seu nonce.
+
+Na consulta da ordem, `issuance` é `null` antes da preparação ou informa `PENDING`, `PREPARING`, `SIGNED`, `CONFIRMED` ou `FAILED`, junto a `chainId` e `transactionHash` quando disponíveis. `CONFIRMED` significa que o worker verificou a confirmação e o evento; não há recibo final implementado. A resposta nunca inclui a transação assinada.
+
+Se a preparação falhar explicitamente antes do envio, a emissão retorna à fila. Se o processo parar em `PREPARING` antes de salvar a transação, ele bloqueia novas emissões até investigação manual; **não altere o estado diretamente sem reconciliar o emissor, nonce e rede**. Uma transação `SIGNED` mantém os bytes para consulta e retransmissão após reinício; se for revertida após as confirmações, fica `FAILED` para análise, sem nova emissão automática. Uma transação SQL não é atômica com a blockchain. O fluxo em Base Sepolia, resgate, recuperação de carteira e apresentação do recibo ainda precisam de validação real.
+
+Para reproduzir o teste de emissão local, compile primeiro o contrato com os passos em `packages/contracts/README.md` e inicie `npx hardhat node --hostname 127.0.0.1 --port 18545` em `packages/contracts`. Em outro terminal, crie exclusivamente o banco descartável:
+
+```powershell
+docker run --rm -d --name cotago-issuance-test -e POSTGRES_USER=cotago_test -e POSTGRES_PASSWORD=cotago_test -e POSTGRES_DB=investments_test -p 127.0.0.1:56432:5432 postgres:17-alpine
+cd CotaGo-Backend
+$env:DIRECT_URL='postgresql://cotago_test:cotago_test@127.0.0.1:56432/investments_test'
+npx prisma migrate deploy
+$env:TEST_DATABASE_URL='postgresql://cotago_test:cotago_test@127.0.0.1:56432/investments_test'
+$env:ISSUANCE_E2E='1'
+npm test -- --runTestsByPath tests/issuance-e2e.test.ts
+```
+
+O teste cria chaves efêmeras apenas na memória, utiliza a rede Hardhat 31337 e verifica ordem não paga, perda da resposta após envio, confirmação, saldo e concorrência. Ao terminar, encerre o nó local e execute `docker stop cotago-issuance-test`; o contêiner `--rm` e seu banco descartável serão removidos. Esse teste não acessa o Privy nem a Base Sepolia.
 
 Ao criar ou consultar uma ordem, `expiresAt` informa o vencimento da cobrança em data e hora ISO 8601; ele pode ser `null` em ordens anteriores à atualização. Após vencer, a tentativa de pagamento retorna HTTP 409 com `code: "CHARGE_EXPIRED"`; a ordem permanece `PENDING_PAYMENT`, sem registrar pagamento. Uma cobrança paga antes do prazo continua idempotente mesmo depois do vencimento. Para testar uma nova cobrança, inicie outra intenção de compra com nova chave de idempotência.
 
@@ -70,7 +96,7 @@ Os bancos `investments` e `pix_simulator` escutam apenas no computador local, na
 
 A API recebe `DATABASE_URL` e `DIRECT_URL` locais apontando para `investments-db` na rede Docker. O simulador usa o banco `pix_simulator` separadamente; a API de investimentos não recebe suas credenciais de banco. O `npm run dev` cria `CotaGo-Backend/.env.pix.local` com duas chaves locais aleatórias, se ele ainda não existir, e preserva um arquivo existente. Não versione nem compartilhe essas chaves. Ambos os serviços aplicam suas migrations pendentes aos bancos Docker locais ao iniciar. Para chamar o simulador, a API usa `PIX_SIMULATOR_URL`, `PIX_API_KEY` e `PIX_CUSTODY_ACCOUNT_ID`; ambos os serviços usam o mesmo `PIX_WEBHOOK_SECRET` para assinatura e verificação do webhook. O serviço e seu contrato estão documentados em [Simulador Pix](../CotaGo-Pix-Simulator/README.md).
 
-A integração Privy requer configuração e acesso ao serviço externo; a integração blockchain ainda não foi implementada. O modo local isola apenas as conexões de banco configuradas aqui.
+A integração Privy requer configuração e acesso ao serviço externo. O processador de blockchain existe, mas precisa ser iniciado e configurado separadamente; ainda não foi validado em Base Sepolia. O modo local isola apenas as conexões de banco configuradas aqui.
 
 ## Teste ponta a ponta isolado
 

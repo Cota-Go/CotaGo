@@ -22,7 +22,7 @@ O preço inicial previsto é de R$ 10 por cota inteira, configurável. A jornada
 | Banco de dados | Schema e migrations Prisma para usuários e carteiras; PostgreSQL local em Docker. A API não armazena senhas nem chaves privadas. |
 | Testes | Testes de identidade, vínculo da carteira e sessão com Jest, incluindo integração com PostgreSQL local e tokens de teste. |
 | Pix simulado | Serviço independente com contas e saldos fictícios, cobrança, transferência e webhook autenticado; a ordem passa a pagamento confirmado após receber o evento. A emissão de cotas ainda não está integrada. |
-| Tokens e recibo | Contrato de cotas implementado e testado em rede simulada local; publicação na Base Sepolia, integração com a API e recibo ainda não implementados. |
+| Tokens e recibo | Contrato e processador de emissão testados em rede simulada local, com recuperação após perda de resposta; publicação e validação na Base Sepolia e recibo ainda não implementados. |
 | Internet Banking e iOS | Fora da prioridade inicial; sem entrega validada. |
 
 Ainda não há demonstração completa, APK validado em aparelho físico ou medição comprovada dos 60 segundos. O controle da carteira pelo usuário ainda precisa ser confirmado no aparelho.
