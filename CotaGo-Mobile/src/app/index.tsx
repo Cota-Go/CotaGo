@@ -317,7 +317,7 @@ function WalletContent({ userId, getAccessToken, offerPasskey, onPasskeyLinked, 
       {!loading && order ? (
         <Card>
           <View style={[styles.badge, { backgroundColor: theme.accentSurface }]}>
-            <Text variant="caption" emphasized style={[styles.badgeText, { color: theme.warning }]}>SIMULAÇÃO • DINHEIRO FICTÍCIO</Text>
+            <Text variant="caption" emphasized style={[styles.badgeText, { color: theme.tint }]}>SIMULAÇÃO • DINHEIRO FICTÍCIO</Text>
           </View>
           <View style={styles.orderHeader}>
             <SymbolView name={orderSymbol} size={26} tintColor={confirmed ? theme.success : expired && !paid ? theme.danger : theme.tint} />

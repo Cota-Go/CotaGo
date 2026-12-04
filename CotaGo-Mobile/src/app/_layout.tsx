@@ -1,7 +1,6 @@
 import { PrivyProvider } from '@privy-io/expo';
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
@@ -29,7 +28,6 @@ function navigationTheme(scheme: 'light' | 'dark') {
 SplashScreen.preventAutoHideAsync();
 
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
   const appId = process.env.EXPO_PUBLIC_PRIVY_APP_ID;
   const clientId = process.env.EXPO_PUBLIC_PRIVY_CLIENT_ID;
   if (!appId || !clientId) {
@@ -37,7 +35,7 @@ export default function TabLayout() {
   }
   return (
     <PrivyProvider appId={appId} clientId={clientId} config={{ embedded: { ethereum: { createOnLogin: 'off' } } }}>
-      <ThemeProvider value={navigationTheme(colorScheme === 'dark' ? 'dark' : 'light')}>
+      <ThemeProvider value={navigationTheme('light')}>
         <AnimatedSplashOverlay />
         <AuthGate><AppTabs /></AuthGate>
       </ThemeProvider>

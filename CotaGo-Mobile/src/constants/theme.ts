@@ -35,13 +35,14 @@ export const Colors = {
     /** tertiaryLabel: só placeholder e desabilitado. */
     textTertiary: '#ABA59A',
 
-    /** Cor de destaque do app (tint). Bronze escuro: 5,2:1, seguro para texto. */
-    tint: '#836323',
-    /** Bronze rosado: só decorativo (ícones grandes, selos, linhas). */
-    accent: '#BE9983',
+    /** Cor de destaque do app (tint). Marrom: 7,3:1 sobre creme, seguro para texto. */
+    tint: '#6E4B2A',
+    /** Marrom claro: só decorativo (ícones grandes, selos, linhas). */
+    accent: '#A07A5A',
     /** Caramelo: fundo de destaque com texto grafite (7,0:1). */
     accentSoft: '#CFAF85',
-    accentSurface: '#F3EBDF',
+    /** Fundo marrom bem claro para ícones e selos (texto marrom: 6,3:1). */
+    accentSurface: '#EFE6DA',
 
     /** Botão principal: grafite quente com texto marfim (11,6:1). */
     buttonFill: '#2C2924',

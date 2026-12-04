@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/logo/cotago-app-icon.png",
     "scheme": "cotagomobile",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "icon": "./assets/expo.icon"
     },
