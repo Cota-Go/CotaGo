@@ -29,6 +29,13 @@ export class OrderNotFound extends Error {}
 export class PixOperationConflict extends Error {}
 export class PixChargeExpired extends Error {}
 
+export async function listOrders(repo: Pick<OrderRepository, "findOwned" | "listOwned">, userId: string, limit: number, before?: string) {
+  if (before && !(await repo.findOwned(before, userId))) throw new OrderNotFound();
+  const orders = await repo.listOwned(userId, limit + 1, before);
+  const items = orders.slice(0, limit);
+  return { items, nextCursor: orders.length > limit ? items[items.length - 1].id : null };
+}
+
 export class Orders {
   constructor(private readonly repo: OrderRepository, private readonly pix: PixGateway, private readonly custodyId: string, private readonly unitPriceCents = 1000) {
     if (!custodyId) throw new Error("PIX_CUSTODY_ACCOUNT_ID não configurado");
@@ -61,11 +68,7 @@ export class Orders {
     return order;
   }
   async list(userId: string, limit: number, before?: string) {
-    if (before && !(await this.repo.findOwned(before, userId))) throw new OrderNotFound();
-    const orders = await this.repo.listOwned(userId, limit + 1, before);
-    const hasMore = orders.length > limit;
-    const items = orders.slice(0, limit);
-    return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
+    return listOrders(this.repo, userId, limit, before);
   }
   async pay(userId: string, id: string): Promise<Order> {
     const order = await this.get(userId, id);

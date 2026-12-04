@@ -190,6 +190,11 @@ function WalletContent({ userId, getAccessToken, offerPasskey, onPasskeyLinked, 
         <Text style={styles.text}>Faça uma compra de teste com dinheiro fictício. Nenhum Pix real será enviado.</Text>
       </View>
       <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.cardTitle}>Investimento disponível</Text>
+        <Text style={styles.label}>Fundo fictício CotaGo</Text>
+        <Text style={styles.text}>Simule a compra de cotas deste fundo. O valor será apresentado antes da confirmação.</Text>
+      </View>
+      <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.cardTitle}>Minhas cotas</Text>
         {shareBalance !== null ? <Text style={styles.total}>{shareBalance} {shareBalance === '1' ? 'cota' : 'cotas'}</Text> : null}
         {balanceLoading ? <Text style={styles.text}>Consultando suas cotas...</Text> : null}

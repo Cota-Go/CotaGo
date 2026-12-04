@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { expect, jest, test } from "@jest/globals";
-import { Orders, OrderConflict, OrderNotFound, type Order, type OrderRepository, type PaymentEvent, type PixGateway } from "../src/modules/investments/application/orders";
+import { Orders, OrderConflict, OrderNotFound, listOrders, type Order, type OrderRepository, type PaymentEvent, type PixGateway } from "../src/modules/investments/application/orders";
 import { createPixWebhookHandler } from "../src/modules/investments/http/pix-webhook-controller";
 import { createOrdersHandler, createOrderHistoryHandler } from "../src/modules/investments/http/orders-controller";
 import { PixSimulator } from "../src/modules/investments/infrastructure/pix-simulator";
@@ -71,6 +71,15 @@ test("histórico é autenticado, limitado ao proprietário e paginado sem dados 
   expect(next.items).toHaveLength(1);
   expect(next.items[0]).toMatchObject({ id: first.id, paymentStatus: "PROCESSING" });
   expect(next.nextCursor).toBeNull();
+});
+
+test("histórico pode ser consultado sem criar cliente do simulador Pix", async () => {
+  const { service, repo } = fixture();
+  const order = await service.create(userId, key, 1);
+  const handler = createOrderHistoryHandler(() => ({ execute: async () => ({ user: { id: userId } }) }), () => ({ list: (user, limit, before) => listOrders(repo, user, limit, before) }));
+  const response = await handler(new Request("http://localhost/api/orders", { headers: { Authorization: "Bearer token" } }));
+  expect(response.status).toBe(200);
+  expect((await response.json()).items[0].id).toBe(order.id);
 });
 
 test("consulta não expõe a transação assinada", async () => {
