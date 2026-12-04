@@ -2,7 +2,10 @@
   "name": "cotago-workspace",
   "private": true,
   "scripts": {
-    "dev": "npm --prefix CotaGo-Backend run dev",
+    "dev": "node scripts/dev.mjs",
+    "apk:dev": "npm --prefix CotaGo-Mobile run apk:dev",
+    "apk:preview": "npm --prefix CotaGo-Mobile run apk:preview",
+    "dev:api": "npm --prefix CotaGo-Backend run dev",
     "dev:chain": "npm --prefix CotaGo-Backend run dev:chain",
     "issuance:stop": "npm --prefix CotaGo-Backend run issuance:stop",
     "dev:remote": "npm --prefix CotaGo-Backend run dev:remote",

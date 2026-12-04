@@ -53,6 +53,8 @@
   },
   "scripts": {
     "start": "expo start",
+    "apk:dev": "npx --yes eas-cli@latest build --platform android --profile development",
+    "apk:preview": "npx --yes eas-cli@latest build --platform android --profile preview",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo start --android",
     "ios": "expo start --ios",
