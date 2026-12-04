@@ -17,50 +17,59 @@ import { Platform } from 'react-native';
 
 export const Colors = {
   light: {
-    /** Fundo das telas (equivale a systemGroupedBackground). Creme Glina. */
-    background: '#FAF8F3',
-    /** Fundo alternativo e topo do degradê de boas-vindas. Areia Glina. */
-    backgroundAlt: '#F4F2ED',
-    /** Cartões e grupos (secondarySystemGroupedBackground). */
+    /** Fundo das telas: off-white neutro e levemente quente (não amarelado). */
+    background: '#F6F5F2',
+    backgroundAlt: '#EFEDE8',
+    /** Cartões: brancos, sem borda, com sombra suave (ver Shadows.card). */
     surface: '#FFFFFF',
-    /** Preenchimentos de controles (equivale a systemFill). Linho Glina. */
-    backgroundElement: '#EAE6DC',
-    backgroundSelected: '#E4DBCE',
-    separator: '#E4DBCE',
+    /** Preenchimentos de controles (systemFill). */
+    backgroundElement: '#EFEDE8',
+    backgroundSelected: '#E6E2DA',
+    separator: 'rgba(36, 31, 27, 0.08)',
 
-    /** label: 15,4:1 sobre creme. */
-    text: '#241F1B',
-    /** secondaryLabel: 5,1:1 sobre creme. */
-    textSecondary: '#6C6A66',
+    /** label: grafite quase preto (16:1 sobre o fundo). */
+    text: '#1C1916',
+    /** secondaryLabel: 5,4:1. */
+    textSecondary: '#6B6660',
     /** tertiaryLabel: só placeholder e desabilitado. */
-    textTertiary: '#ABA59A',
+    textTertiary: '#A8A29A',
 
-    /** Cor de destaque do app (tint). Marrom: 7,3:1 sobre creme, seguro para texto. */
+    /** Cor de destaque (tint). Marrom: 7,3:1, seguro para texto. */
     tint: '#6E4B2A',
-    /** Marrom claro: só decorativo (ícones grandes, selos, linhas). */
-    accent: '#A07A5A',
-    /** Caramelo: fundo de destaque com texto grafite (7,0:1). */
+    /** Bronze: só decorativo (ícones, selos, linhas). */
+    accent: '#B08A63',
     accentSoft: '#CFAF85',
-    /** Fundo marrom bem claro para ícones e selos (texto marrom: 6,3:1). */
-    accentSurface: '#EFE6DA',
+    /** Fundo marrom bem claro de ícones e selos. */
+    accentSurface: '#F2EBE2',
 
-    /** Botão principal: grafite quente com texto marfim (11,6:1). */
-    buttonFill: '#2C2924',
-    buttonText: '#F2EFE7',
-    /** Botão secundário: linho com texto grafite. */
-    secondaryFill: '#EAE6DC',
-    secondaryText: '#2C2924',
+    /** Botão principal: grafite com texto marfim. */
+    buttonFill: '#1F1B17',
+    buttonText: '#F7F3EC',
+    /** Botão secundário. */
+    secondaryFill: '#EFEDE8',
+    secondaryText: '#1F1B17',
 
     success: '#15803D',
-    successSurface: '#DCFCE7',
+    successSurface: '#E3F5E9',
     warning: '#8A5A00',
+    warningSurface: '#F7EEDC',
     danger: '#B42318',
     dangerSurface: '#FBEAE8',
 
     /** Superfície de fallback quando o Liquid Glass não está disponível. */
-    glassFallback: 'rgba(250, 248, 243, 0.94)',
-    glassBorder: 'rgba(36, 31, 27, 0.08)',
-    heroGradient: 'linear-gradient(180deg, #E9DDCC 0%, #F4F2ED 45%, #FAF8F3 100%)',
+    glassFallback: 'rgba(255, 255, 255, 0.92)',
+    glassBorder: 'rgba(28, 25, 22, 0.08)',
+    /** Brilho bronze bem leve no topo das telas. */
+    heroGradient: 'radial-gradient(120% 70% at 100% 0%, rgba(207, 175, 133, 0.28) 0%, rgba(246, 245, 242, 0) 60%)',
+
+    /** Cartão escuro de destaque (saldo, entrada): grafite → café com brilho bronze. */
+    featureBackground: 'radial-gradient(90% 120% at 100% 0%, rgba(207, 175, 133, 0.55) 0%, rgba(207, 175, 133, 0) 55%), linear-gradient(145deg, #1F1B17 0%, #2E2620 60%, #4A3524 100%)',
+    featureText: '#F7F3EC',
+    featureTextSecondary: 'rgba(247, 243, 236, 0.68)',
+    featureChip: 'rgba(247, 243, 236, 0.12)',
+    featureAccent: '#E2C49B',
+    /** Gradiente bronze dos ícones. */
+    accentGradient: 'linear-gradient(145deg, #CFAF85 0%, #8C6440 100%)',
   },
   dark: {
     /** Tema escuro do Hacklab Glina. */
@@ -95,6 +104,13 @@ export const Colors = {
     glassFallback: 'rgba(48, 43, 37, 0.94)',
     glassBorder: 'rgba(242, 239, 231, 0.10)',
     heroGradient: 'linear-gradient(180deg, #3A3027 0%, #2A2520 45%, #241F1B 100%)',
+    warningSurface: '#3A2F1C',
+    featureBackground: 'linear-gradient(145deg, #3A3027 0%, #4A3524 100%)',
+    featureText: '#F7F3EC',
+    featureTextSecondary: 'rgba(247, 243, 236, 0.68)',
+    featureChip: 'rgba(247, 243, 236, 0.12)',
+    featureAccent: '#E2C49B',
+    accentGradient: 'linear-gradient(145deg, #CFAF85 0%, #8C6440 100%)',
   },
 } as const;
 
@@ -131,10 +147,10 @@ export const Fonts = Platform.select({
  * O tamanho escala com o Texto Dinâmico do aparelho (allowFontScaling fica ligado).
  */
 export const Typography = {
-  largeTitle: { fontSize: 34, lineHeight: 41, fontWeight: '700', letterSpacing: 0.37 },
-  title1: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: 0.36 },
-  title2: { fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: 0.35 },
-  title3: { fontSize: 20, lineHeight: 25, fontWeight: '600', letterSpacing: 0.38 },
+  largeTitle: { fontSize: 34, lineHeight: 40, fontWeight: '700', letterSpacing: -0.8 },
+  title1: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.5 },
+  title2: { fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.3 },
+  title3: { fontSize: 20, lineHeight: 25, fontWeight: '600', letterSpacing: -0.2 },
   headline: { fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.43 },
   body: { fontSize: 17, lineHeight: 24, fontWeight: '400', letterSpacing: -0.43 },
   callout: { fontSize: 16, lineHeight: 21, fontWeight: '400', letterSpacing: -0.31 },
@@ -142,9 +158,9 @@ export const Typography = {
   footnote: { fontSize: 13, lineHeight: 18, fontWeight: '400', letterSpacing: -0.08 },
   caption: { fontSize: 12, lineHeight: 16, fontWeight: '400', letterSpacing: 0 },
   /** Valores em reais e quantidade de cotas. */
-  amount: { fontSize: 40, lineHeight: 46, fontWeight: '600', letterSpacing: 0.4, fontVariant: ['tabular-nums'] },
-  /** Rótulo curto em New York, caixa alta, na cor de destaque. */
-  eyebrow: { fontSize: 13, lineHeight: 18, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase', fontFamily: Fonts?.serif },
+  amount: { fontSize: 44, lineHeight: 50, fontWeight: '700', letterSpacing: -1.2, fontVariant: ['tabular-nums'] },
+  /** Rótulo curto em caixa alta, espaçado, na cor de destaque. */
+  eyebrow: { fontSize: 12, lineHeight: 16, fontWeight: '700', letterSpacing: 1.6, textTransform: 'uppercase' },
 } as const;
 
 export type TypographyVariant = keyof typeof Typography;
@@ -170,12 +186,19 @@ export const Radius = {
   small: 10,
   field: 14,
   icon: 12,
-  card: 26,
+  card: 24,
   sheet: 38,
   capsule: 999,
 } as const;
 
 /** Alvo de toque mínimo (HIG: 44×44 pt). Botões principais usam 56 para 55+. */
+/** Sombras suaves e difusas, no lugar de bordas (aparência de app moderno do iOS). */
+export const Shadows = {
+  card: '0px 1px 2px rgba(28, 25, 22, 0.04), 0px 8px 24px rgba(28, 25, 22, 0.06)',
+  feature: '0px 12px 32px rgba(31, 27, 23, 0.28)',
+  floating: '0px 8px 28px rgba(28, 25, 22, 0.14)',
+} as const;
+
 export const HitTarget = { minimum: 44, large: 56 } as const;
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;

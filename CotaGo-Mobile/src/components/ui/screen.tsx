@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type Scro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassGroup } from '@/components/ui/glass';
+import { gradient } from '@/components/ui/gradient';
 import { MaxContentWidth, ScreenPadding, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -35,7 +36,7 @@ export function Screen({ children, actions, hero, contentContainerStyle, ...rest
       {hero ? (
         <View
           pointerEvents="none"
-          style={[styles.hero, { experimental_backgroundImage: theme.heroGradient }]}
+          style={[styles.hero, gradient(theme.heroGradient, 'transparent')]}
         />
       ) : null}
       <ScrollView

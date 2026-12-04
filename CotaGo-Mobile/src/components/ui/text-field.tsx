@@ -31,8 +31,8 @@ export function TextField({ label, hint, editable = true, style, onFocus, onBlur
           styles.input,
           {
             color: editable ? theme.text : theme.textSecondary,
-            backgroundColor: editable ? theme.surface : theme.backgroundElement,
-            borderColor: focused ? theme.tint : theme.separator,
+            backgroundColor: editable ? theme.background : theme.backgroundElement,
+            borderColor: focused ? theme.tint : 'transparent',
             borderWidth: focused ? 2 : 1,
             paddingHorizontal: focused ? 15 : 16,
           },

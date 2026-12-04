@@ -1,15 +1,17 @@
 import { useLoginWithEmail, usePrivy } from '@privy-io/expo';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { SymbolView } from 'expo-symbols';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SocialAuth } from '@/components/auth/alternate-auth';
 import { socialProviders } from '@/components/auth/auth-config';
 import { PasskeyAuthActions } from '@/components/passkey-actions';
 import { Button } from '@/components/ui/button';
-import { Card, StatusMessage } from '@/components/ui/card';
+import { Card, Chip, FeatureCard, StatusMessage } from '@/components/ui/card';
+import { gradient } from '@/components/ui/gradient';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
-import { Spacing } from '@/constants/theme';
+import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
@@ -44,6 +46,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
 function AuthGateContent({ children }: { children: ReactNode }) {
   const { user, isReady, error: privyError, getAccessToken, logout } = usePrivy();
   const { sendCode, loginWithCode } = useLoginWithEmail();
+  const theme = useTheme();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [codeSent, setCodeSent] = useState(false);
@@ -149,11 +152,18 @@ function AuthGateContent({ children }: { children: ReactNode }) {
 
   return (
     <Screen hero actions={actions}>
-      <View style={styles.intro}>
-        <Text variant="eyebrow">CotaGo</Text>
-        <Text variant="largeTitle" accessibilityRole="header">Bem-vindo ao CotaGo</Text>
-        <Text color="textSecondary">{user ? (message ? 'Não foi possível preparar sua conta de investimentos.' : 'Estamos preparando sua conta de investimentos.') : 'Entre ou crie sua conta. Você receberá um código para confirmar seu acesso.'}</Text>
-      </View>
+      <FeatureCard style={styles.intro}>
+        <View style={styles.brandRow}>
+          <View style={[styles.logo, gradient(theme.accentGradient, theme.tint)]}>
+            <SymbolView name={{ ios: 'chart.line.uptrend.xyaxis', android: 'trending_up', web: 'trending_up' }} size={20} tintColor="#FFFFFF" weight="bold" />
+          </View>
+          <Text variant="headline" style={{ color: theme.featureText }}>CotaGo</Text>
+          <View style={styles.brandSpacer} />
+          <Chip tone="feature">Demo</Chip>
+        </View>
+        <Text variant="largeTitle" accessibilityRole="header" style={{ color: theme.featureText }}>Bem-vindo ao CotaGo</Text>
+        <Text style={{ color: theme.featureTextSecondary }}>{user ? (message ? 'Não foi possível preparar sua conta de investimentos.' : 'Estamos preparando sua conta de investimentos.') : 'Entre ou crie sua conta. Você receberá um código para confirmar seu acesso.'}</Text>
+      </FeatureCard>
 
       {user && busy && syncStage ? <StatusMessage>{syncStage === 'session' ? 'Verificando sua sessão...' : 'Conectando à sua conta. Isso pode levar alguns instantes...'}</StatusMessage> : null}
       {privyError ? <StatusMessage tone="danger" role="alert">Não foi possível conectar. Verifique sua internet e tente novamente.</StatusMessage> : null}
@@ -187,7 +197,10 @@ function LoadingScreen() {
 }
 
 const styles = StyleSheet.create({
-  intro: { gap: 10, paddingTop: Spacing.five },
+  intro: { gap: 14, marginTop: Spacing.four },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: Spacing.three },
+  brandSpacer: { flex: 1 },
+  logo: { width: 36, height: 36, borderRadius: Radius.small, alignItems: 'center', justifyContent: 'center' },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.three },
   signature: { marginTop: 'auto', paddingTop: Spacing.four },
 });

@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { PasskeyLinkAction } from '@/components/passkey-actions';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader, IconTile, StatusMessage } from '@/components/ui/card';
+import { Card, CardHeader, Chip, FeatureCard, IconTile, StatusMessage } from '@/components/ui/card';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
 import { HitTarget, Radius } from '@/constants/theme';
@@ -43,6 +43,16 @@ function StepperButton({ symbol, label, disabled, onPress }: { symbol: 'minus' |
       <SymbolView name={icon} size={22} weight="semibold" tintColor={theme.secondaryText} />
     </Pressable>
   );
+}
+
+function HistoryStatus({ item }: { item: PaymentHistoryItem }) {
+  if (item.paymentStatus === 'CONFIRMED') {
+    if (item.issuanceStatus === 'CONFIRMED') return <Chip tone="success">Compra concluída</Chip>;
+    if (item.issuanceStatus === 'FAILED') return <Chip tone="danger">Compra em análise</Chip>;
+    return <Chip>Preparando suas cotas</Chip>;
+  }
+  if (item.paymentStatus === 'PROCESSING') return <Chip tone="warning">Pagamento em processamento</Chip>;
+  return <Chip>Aguardando pagamento</Chip>;
 }
 
 const plural = (n: number | string) => (String(n) === '1' ? 'cota' : 'cotas');
@@ -252,26 +262,41 @@ function WalletContent({ userId, getAccessToken, offerPasskey, onPasskeyLinked, 
         <Text color="textSecondary">Ambiente de demonstração: pagamentos e investimentos são simulados.</Text>
       </View>
 
-      <Card>
-        <View style={styles.balanceHeader}>
-          <IconTile symbol={{ ios: 'chart.pie.fill', android: 'pie_chart', web: 'pie_chart' }} />
-          <Text variant="title3" accessibilityRole="header" style={styles.shrink}>Minhas cotas</Text>
+      <FeatureCard>
+        <View style={styles.featureTop}>
+          <Text variant="subheadline" emphasized style={{ color: theme.featureTextSecondary }} accessibilityRole="header">Minhas cotas</Text>
+          <Chip tone="feature" symbol={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }}>Simulação</Chip>
         </View>
         {shareBalance !== null ? (
           <View style={styles.balance}>
-            <Text variant="amount">{shareBalance}</Text>
-            <Text variant="title3" color="textSecondary">{plural(shareBalance)}</Text>
+            <Text variant="amount" style={[styles.featureAmount, { color: theme.featureText }]}>{shareBalance}</Text>
+            <Text variant="title3" style={{ color: theme.featureTextSecondary }}>{plural(shareBalance)}</Text>
           </View>
         ) : null}
-        {balanceLoading ? <View style={styles.inline}><ActivityIndicator color={theme.tint} /><Text color="textSecondary">Consultando suas cotas...</Text></View> : null}
-        {balanceError ? <StatusMessage tone="danger" role="alert">{shareBalance === null ? 'Não foi possível consultar suas cotas.' : 'Não foi possível atualizar. O saldo exibido é da última consulta.'}</StatusMessage> : null}
-        <Button variant="secondary" size="regular" symbol={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }} title="Atualizar cotas" disabled={balanceLoading} onPress={() => void updateBalance()} />
-      </Card>
+        {balanceLoading ? <View style={styles.inline}><ActivityIndicator color={theme.featureAccent} /><Text style={{ color: theme.featureTextSecondary }}>Consultando suas cotas...</Text></View> : null}
+        {balanceError ? <Text variant="callout" accessibilityRole="alert" style={{ color: theme.featureAccent }}>{shareBalance === null ? 'Não foi possível consultar suas cotas.' : 'Não foi possível atualizar. O saldo exibido é da última consulta.'}</Text> : null}
+        <View style={styles.featureBottom}>
+          <Text variant="footnote" style={[styles.shrink, { color: theme.featureTextSecondary }]}>Fundo CotaGo · dinheiro fictício</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Atualizar cotas"
+            accessibilityState={{ disabled: balanceLoading }}
+            disabled={balanceLoading}
+            onPress={() => void updateBalance()}
+            style={({ pressed }) => [styles.featureButton, { backgroundColor: theme.featureChip }, (pressed || balanceLoading) && styles.pressed]}>
+            <SymbolView name={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }} size={16} weight="semibold" tintColor={theme.featureText} />
+            <Text variant="subheadline" emphasized style={{ color: theme.featureText }}>Atualizar</Text>
+          </Pressable>
+        </View>
+      </FeatureCard>
 
-      <Card>
-        <CardHeader symbol={{ ios: 'building.columns.fill', android: 'account_balance', web: 'account_balance' }} title="Investimento disponível" />
-        <Text variant="headline">Fundo CotaGo</Text>
-        <Text color="textSecondary">O valor será apresentado antes da confirmação.</Text>
+      <Card style={styles.rowCard}>
+        <IconTile symbol={{ ios: 'building.columns.fill', android: 'account_balance', web: 'account_balance' }} />
+        <View style={styles.shrink}>
+          <Text variant="footnote">Investimento disponível</Text>
+          <Text variant="headline">Fundo CotaGo</Text>
+          <Text variant="subheadline" color="textSecondary">O valor será apresentado antes da confirmação.</Text>
+        </View>
       </Card>
 
       {loading ? (
@@ -316,9 +341,7 @@ function WalletContent({ userId, getAccessToken, offerPasskey, onPasskeyLinked, 
 
       {!loading && order ? (
         <Card>
-          <View style={[styles.badge, { backgroundColor: theme.accentSurface }]}>
-            <Text variant="caption" emphasized style={[styles.badgeText, { color: theme.tint }]}>SIMULAÇÃO • DINHEIRO FICTÍCIO</Text>
-          </View>
+          <Chip symbol={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }}>Simulação • dinheiro fictício</Chip>
           <View style={styles.orderHeader}>
             <SymbolView name={orderSymbol} size={26} tintColor={confirmed ? theme.success : expired && !paid ? theme.danger : theme.tint} />
             <Text variant="title3" accessibilityRole="header" style={styles.shrink}>
@@ -387,10 +410,10 @@ function WalletContent({ userId, getAccessToken, offerPasskey, onPasskeyLinked, 
           <View>
             {history.map((item) => (
               <View key={item.id} style={[styles.historyRow, { borderTopColor: theme.separator }]}>
-                <View style={styles.shrink}>
+                <View style={[styles.shrink, styles.historyText]}>
                   <Text variant="headline">{item.quantity} {plural(item.quantity)}</Text>
                   <Text variant="footnote">{expirationDate(item.createdAt) ?? 'Data indisponível'}</Text>
-                  <Text variant="subheadline" color="textSecondary">{item.paymentStatus === 'CONFIRMED' ? item.issuanceStatus === 'CONFIRMED' ? 'Compra concluída' : item.issuanceStatus === 'FAILED' ? 'Compra em análise' : 'Preparando suas cotas' : item.paymentStatus === 'PROCESSING' ? 'Pagamento em processamento' : 'Aguardando pagamento'}</Text>
+                  <HistoryStatus item={item} />
                 </View>
                 <Text variant="headline" style={styles.amountText}>{money(item.amountCents)}</Text>
               </View>
@@ -411,7 +434,12 @@ const styles = StyleSheet.create({
   actionStack: { gap: 10 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   centered: { alignItems: 'center', paddingVertical: 32 },
-  balanceHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  featureTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  featureAmount: { fontSize: 56, lineHeight: 62, letterSpacing: -2 },
+  featureBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 4 },
+  featureButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: HitTarget.minimum, paddingHorizontal: 16, borderRadius: Radius.capsule },
+  rowCard: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  historyText: { gap: 4 },
   balance: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   stepper: {
     flexDirection: 'row',
@@ -432,8 +460,6 @@ const styles = StyleSheet.create({
   stepperValue: { alignItems: 'center' },
   faded: { opacity: 0.4 },
   pressed: { opacity: 0.7 },
-  badge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.capsule },
-  badgeText: { letterSpacing: 0.6 },
   orderHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   total: { gap: 2 },
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
