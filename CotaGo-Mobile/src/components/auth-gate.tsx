@@ -1,9 +1,16 @@
 import { useLoginWithEmail, usePrivy } from '@privy-io/expo';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Button, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SocialAuth } from '@/components/auth/alternate-auth';
 import { socialProviders } from '@/components/auth/auth-config';
 import { PasskeyAuthActions } from '@/components/passkey-actions';
+import { Button } from '@/components/ui/button';
+import { Card, StatusMessage } from '@/components/ui/card';
+import { Screen } from '@/components/ui/screen';
+import { Text } from '@/components/ui/text';
+import { TextField } from '@/components/ui/text-field';
+import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 const TOKEN_TIMEOUT_MS = 15000;
@@ -106,55 +113,81 @@ function AuthGateContent({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [user, syncedUserId, sync]);
 
-  if (!isReady) return <View style={styles.page}><ActivityIndicator /><Text>Preparando sua conta...</Text></View>;
+  if (!isReady) return <LoadingScreen />;
   if (user && syncedUserId === user.id) return <>{children}</>;
 
+  async function submitEmail() {
+    setBusy(true); setMessage('');
+    try {
+      const result = await sendCode({ email: email.trim() });
+      if (!result.success) throw new Error('Envio não confirmado');
+      setCodeSent(true);
+    }
+    catch (error) { reportEmailAuthError(error); setMessage('Não foi possível enviar o código. Verifique sua conexão e tente novamente.'); }
+    finally { setBusy(false); }
+  }
+
+  async function submitCode() {
+    setBusy(true); setMessage('');
+    try { const result = await loginWithCode({ email: email.trim(), code: code.trim() }); if (!result) throw new Error('Código não confirmado'); setCode(''); }
+    catch { setMessage('Código inválido ou expirado. Tente novamente.'); }
+    finally { setBusy(false); }
+  }
+
+  // Ações principais flutuam em Liquid Glass no rodapé, ao alcance do polegar.
+  const actions = !user ? (
+    codeSent ? <>
+      <Button material="glass" title="Entrar" loadingTitle="Entrando…" loading={busy} disabled={!code.trim()} onPress={() => void submitCode()} />
+      <Button material="glass" variant="secondary" title="Trocar e-mail" disabled={busy} onPress={() => { setCodeSent(false); setCode(''); setMessage(''); }} />
+    </> : (
+      <Button material="glass" title="Enviar código" loadingTitle="Enviando código…" loading={busy} disabled={!email.trim()} onPress={() => void submitEmail()} />
+    )
+  ) : <>
+    <Button material="glass" title="Tentar novamente" loadingTitle="Conectando…" loading={busy} onPress={() => void sync()} />
+    <Button material="glass" variant="secondary" title="Sair" onPress={() => { setSyncedUserId(null); void logout(); }} />
+  </>;
+
   return (
-    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title}>Bem-vindo ao CotaGo</Text>
-      <Text style={styles.text}>{user ? (message ? 'Não foi possível preparar sua conta de investimentos.' : 'Estamos preparando sua conta de investimentos.') : 'Entre ou crie sua conta. Você receberá um código para confirmar seu acesso.'}</Text>
-      {user && busy && syncStage ? <Text style={styles.text}>{syncStage === 'session' ? 'Verificando sua sessão...' : 'Conectando à sua conta. Isso pode levar alguns instantes...'}</Text> : null}
-      {privyError ? <Text accessibilityRole="alert" style={styles.error}>Não foi possível conectar. Verifique sua internet e tente novamente.</Text> : null}
-      {message ? <Text accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
+    <Screen hero actions={actions}>
+      <View style={styles.intro}>
+        <Text variant="eyebrow">CotaGo</Text>
+        <Text variant="largeTitle" accessibilityRole="header">Bem-vindo ao CotaGo</Text>
+        <Text color="textSecondary">{user ? (message ? 'Não foi possível preparar sua conta de investimentos.' : 'Estamos preparando sua conta de investimentos.') : 'Entre ou crie sua conta. Você receberá um código para confirmar seu acesso.'}</Text>
+      </View>
+
+      {user && busy && syncStage ? <StatusMessage>{syncStage === 'session' ? 'Verificando sua sessão...' : 'Conectando à sua conta. Isso pode levar alguns instantes...'}</StatusMessage> : null}
+      {privyError ? <StatusMessage tone="danger" role="alert">Não foi possível conectar. Verifique sua internet e tente novamente.</StatusMessage> : null}
+      {message ? <StatusMessage tone="danger" role="alert">{message}</StatusMessage> : null}
+
       {!user ? <>
-        <Text style={styles.label}>E-mail</Text>
-        <TextInput accessibilityLabel="E-mail" style={styles.input} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" editable={!busy && !codeSent} />
-        {codeSent ? <>
-          <Text style={styles.label}>Código recebido por e-mail</Text>
-          <TextInput accessibilityLabel="Código recebido por e-mail" style={styles.input} value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" editable={!busy} />
-          <Button title="Entrar" disabled={busy || !code.trim()} onPress={async () => {
-            setBusy(true); setMessage('');
-            try { const result = await loginWithCode({ email: email.trim(), code: code.trim() }); if (!result) throw new Error('Código não confirmado'); setCode(''); }
-            catch { setMessage('Código inválido ou expirado. Tente novamente.'); }
-            finally { setBusy(false); }
-          }} />
-          <Button title="Trocar e-mail" disabled={busy} onPress={() => { setCodeSent(false); setCode(''); setMessage(''); }} />
-        </> : <Button title="Enviar código" disabled={busy || !email.trim()} onPress={async () => {
-          setBusy(true); setMessage('');
-          try {
-            const result = await sendCode({ email: email.trim() });
-            if (!result.success) throw new Error('Envio não confirmado');
-            setCodeSent(true);
-          }
-          catch (error) { reportEmailAuthError(error); setMessage('Não foi possível enviar o código. Verifique sua conexão e tente novamente.'); }
-          finally { setBusy(false); }
-        }} />}
+        <Card>
+          <TextField label="E-mail" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" editable={!busy && !codeSent} />
+          {codeSent ? (
+            <TextField label="Código recebido por e-mail" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" editable={!busy} autoFocus />
+          ) : null}
+        </Card>
         <PasskeyAuthActions disabled={busy} />
         <SocialAuth providers={socialProviders} mode="auth" />
-        {socialProviders.length > 0 ? <Text style={styles.text}>Já possui uma conta? Entre pelo método usado antes e vincule os outros métodos nela.</Text> : null}
-      </> : <>
-        {busy ? <ActivityIndicator /> : <Button title="Tentar novamente" onPress={() => void sync()} />}
-        <Button title="Sair" onPress={() => { setSyncedUserId(null); void logout(); }} />
-      </>}
-    </ScrollView>
+        {socialProviders.length > 0 ? <Text variant="footnote">Já possui uma conta? Entre pelo método usado antes e vincule os outros métodos nela.</Text> : null}
+      </> : null}
+
+      <Text variant="footnote" align="center" style={styles.signature}>Um projeto Hacklab Glina</Text>
+    </Screen>
+  );
+}
+
+function LoadingScreen() {
+  const theme = useTheme();
+  return (
+    <View style={[styles.loading, { backgroundColor: theme.background }]}>
+      <ActivityIndicator color={theme.tint} size="large" />
+      <Text color="textSecondary">Preparando sua conta...</Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flexGrow: 1, justifyContent: 'center', gap: 16, padding: 24, backgroundColor: '#fff' },
-  title: { fontSize: 28, fontWeight: '700', color: '#14213d' },
-  text: { fontSize: 18, color: '#252b36' },
-  label: { fontSize: 17, color: '#252b36' },
-  input: { borderWidth: 1, borderColor: '#667085', borderRadius: 8, minHeight: 50, paddingHorizontal: 12, fontSize: 18, color: '#101828' },
-  error: { color: '#a52727', fontSize: 16 },
+  intro: { gap: 10, paddingTop: Spacing.five },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.three },
+  signature: { marginTop: 'auto', paddingTop: Spacing.four },
 });

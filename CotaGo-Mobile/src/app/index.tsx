@@ -1,8 +1,15 @@
 import { usePrivy } from '@privy-io/expo';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { PasskeyLinkAction } from '@/components/passkey-actions';
+import { Button } from '@/components/ui/button';
+import { Card, CardHeader, IconTile, StatusMessage } from '@/components/ui/card';
+import { Screen } from '@/components/ui/screen';
+import { Text } from '@/components/ui/text';
+import { HitTarget, Radius } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { ChargeExpiredError, clearIntent, loadIntent, makeIntent, orderRequest, paymentHistoryRequest, saveIntent, shareBalanceRequest, type InvestmentOrder, type PaymentHistoryItem, type PurchaseIntent } from '@/services/investment-orders';
 
 const money = (cents: number) => `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`;
@@ -12,14 +19,33 @@ const expirationDate = (value: unknown) => {
   return Number.isFinite(date.getTime()) ? date.toLocaleString('pt-BR') : null;
 };
 
-function Action({ title, onPress, disabled = false, secondary = false }: { title: string; onPress: () => void; disabled?: boolean; secondary?: boolean }) {
+function SummaryRow({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  const theme = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [styles.button, secondary && styles.secondary, disabled && styles.disabled, pressed && styles.pressed]}>
-      <Text style={[styles.buttonText, secondary && styles.secondaryText]}>{title}</Text>
+    <View style={[styles.summaryRow, { borderTopColor: theme.separator }]}>
+      <Text color="textSecondary" style={styles.shrink}>{label}</Text>
+      <Text variant={strong ? 'title3' : 'body'} emphasized style={styles.summaryValue}>{value}</Text>
+    </View>
+  );
+}
+
+function StepperButton({ symbol, label, disabled, onPress }: { symbol: 'minus' | 'plus'; label: string; disabled: boolean; onPress: () => void }) {
+  const theme = useTheme();
+  const icon = { ios: symbol, android: symbol === 'minus' ? 'remove' : 'add', web: symbol === 'minus' ? 'remove' : 'add' } as SymbolViewProps['name'];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.stepperButton, { backgroundColor: theme.secondaryFill }, disabled && styles.faded, pressed && styles.pressed]}>
+      <SymbolView name={icon} size={22} weight="semibold" tintColor={theme.secondaryText} />
     </Pressable>
   );
 }
+
+const plural = (n: number | string) => (String(n) === '1' ? 'cota' : 'cotas');
 
 export default function WalletScreen() {
   const { user, getAccessToken } = usePrivy();
@@ -182,127 +208,237 @@ function WalletContent({ userId, getAccessToken, offerPasskey, onPasskeyLinked, 
   const expiresAt = expirationDate(order?.expiresAt);
   const issuance = order?.issuance;
   const confirmed = issuance?.status === 'CONFIRMED' && issuance.chainId === 84532 && /^0x[0-9a-fA-F]{64}$/.test(issuance.transactionHash ?? '');
+  const theme = useTheme();
+  const expired = !!intent?.chargeExpired;
+  const processing = order?.paymentStatus === 'PROCESSING';
+  const paid = order?.status === 'PAYMENT_CONFIRMED';
+
+  // Ações do fluxo de compra ficam dentro do cartão do pedido. O rodapé é da barra de abas
+  // (no iOS 26 ela flutua em Liquid Glass), então nada mais disputa esse espaço.
+  const statusAction = <Button variant="secondary" title="Consultar status" loadingTitle="Consultando..." loading={busy} onPress={refresh} />;
+  let actions = null;
+  if (!loading && storageError) {
+    actions = <Button title="Tentar abrir carteira novamente" onPress={() => { setLoading(true); setStorageError(false); setMessage(''); setReload((n) => n + 1); }} />;
+  } else if (!loading && !intent) {
+    actions = <Button title="Gerar cobrança fictícia" loadingTitle="Preparando..." loading={busy} onPress={create} />;
+  } else if (!loading && intent && !order) {
+    actions = <Button title="Continuar compra" loadingTitle="Buscando..." loading={busy} onPress={create} />;
+  } else if (!loading && order) {
+    actions = paid ? <>
+      {confirmed ? <Button title="Simular nova compra" disabled={busy} onPress={startOver} /> : null}
+      {statusAction}
+    </> : processing ? statusAction : expired ? <>
+      <Button title="Simular nova compra" disabled={busy} onPress={startOver} />
+      <Button variant="secondary" title="Consultar status" disabled={busy} onPress={refresh} />
+    </> : <>
+      <Button title="Simular pagamento" loadingTitle="Aguarde..." loading={busy} onPress={pay} />
+      <Button variant="secondary" title="Consultar status" disabled={busy} onPress={refresh} />
+    </>;
+  }
+
+  const orderSymbol: SymbolViewProps['name'] = confirmed
+    ? { ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' }
+    : paid || processing
+      ? { ios: 'hourglass', android: 'hourglass_empty', web: 'hourglass_empty' }
+      : expired
+        ? { ios: 'clock.badge.xmark', android: 'timer_off', web: 'timer_off' }
+        : { ios: 'doc.text.fill', android: 'receipt_long', web: 'receipt_long' };
+
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
+    <Screen hero>
       <View style={styles.intro}>
-        <Text style={styles.eyebrow}>CotaGo</Text>
-        <Text accessibilityRole="header" style={styles.title}>Minha carteira</Text>
-        <Text style={styles.text}>Ambiente de demonstração: pagamentos e investimentos são simulados.</Text>
+        <Text variant="eyebrow">CotaGo</Text>
+        <Text variant="largeTitle" accessibilityRole="header">Minha carteira</Text>
+        <Text color="textSecondary">Ambiente de demonstração: pagamentos e investimentos são simulados.</Text>
       </View>
-      <View style={styles.card}>
-        <Text accessibilityRole="header" style={styles.cardTitle}>Investimento disponível</Text>
-        <Text style={styles.label}>Fundo CotaGo</Text>
-        <Text style={styles.text}>O valor será apresentado antes da confirmação.</Text>
-      </View>
-      <View style={styles.card}>
-        <Text accessibilityRole="header" style={styles.cardTitle}>Minhas cotas</Text>
-        {shareBalance !== null ? <Text style={styles.total}>{shareBalance} {shareBalance === '1' ? 'cota' : 'cotas'}</Text> : null}
-        {balanceLoading ? <Text style={styles.text}>Consultando suas cotas...</Text> : null}
-        {balanceError ? <Text accessibilityRole="alert" style={styles.text}>{shareBalance === null ? 'Não foi possível consultar suas cotas.' : 'Não foi possível atualizar. O saldo exibido é da última consulta.'}</Text> : null}
-        <Action title="Atualizar cotas" disabled={balanceLoading} secondary onPress={() => void updateBalance()} />
-      </View>
-      <View style={styles.card}>
-        <Text accessibilityRole="header" style={styles.cardTitle}>Histórico de compras</Text>
-        {historyLoading && history === null ? <Text style={styles.text}>Carregando histórico...</Text> : null}
-        {historyError ? <Text accessibilityRole="alert" style={styles.text}>Não foi possível atualizar o histórico.</Text> : null}
-        {history !== null && history.length === 0 ? <Text style={styles.text}>Você ainda não tem compras nesta página.</Text> : null}
-        {history?.map(item => <View key={item.id} style={styles.summaryRow}>
-          <View><Text style={styles.text}>{expirationDate(item.createdAt) ?? 'Data indisponível'} · {item.quantity} {item.quantity === 1 ? 'cota' : 'cotas'}</Text>
-            <Text style={styles.text}>{item.paymentStatus === 'CONFIRMED' ? item.issuanceStatus === 'CONFIRMED' ? 'Compra concluída' : item.issuanceStatus === 'FAILED' ? 'Compra em análise' : 'Preparando suas cotas' : item.paymentStatus === 'PROCESSING' ? 'Pagamento em processamento' : 'Aguardando pagamento'}</Text></View>
-          <Text style={styles.amount}>{money(item.amountCents)}</Text>
-        </View>)}
-        <Action title={historyLoading ? 'Atualizando...' : 'Atualizar histórico'} disabled={historyLoading} secondary onPress={() => void updateHistory()} />
-        {historyCursor ? <Action title="Ver compras anteriores" disabled={historyLoading} secondary onPress={() => void updateHistory(historyCursor)} /> : null}
-      </View>
-      {offerPasskey ? <View style={styles.card}>
-        <Text accessibilityRole="header" style={styles.cardTitle}>Quer criar uma chave de acesso?</Text>
-        <Text style={styles.text}>Entre nas próximas vezes com o desbloqueio do aparelho, como digital, rosto ou PIN. Você pode continuar usando seu e-mail.</Text>
-        <PasskeyLinkAction onLinked={onPasskeyLinked} />
-        <Action title="Agora não" secondary onPress={onPasskeyDeferred} />
-      </View> : null}
-      {loading ? <View style={styles.card}><ActivityIndicator /><Text style={styles.text}>Preparando sua carteira...</Text></View> : null}
-      {!loading && storageError ? <Action title="Tentar abrir carteira novamente" onPress={() => { setLoading(true); setStorageError(false); setMessage(''); setReload((n) => n + 1); }} /> : null}
-      {!loading && !storageError && !intent ? (
-        <View style={styles.card}>
-          <Text accessibilityRole="header" style={styles.cardTitle}>Simular compra de cotas</Text>
-          <Text style={styles.text}>Escolha a quantidade. Mostraremos o valor antes da confirmação.</Text>
-          <Text style={styles.label}>Quantidade de cotas</Text>
-          <View style={styles.counter}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Diminuir quantidade de cotas" accessibilityState={{ disabled: busy || quantity <= 1 }} disabled={busy || quantity <= 1} onPress={() => setQuantity((n) => n - 1)} style={styles.counterButton}><Text style={styles.counterButtonText}>−</Text></Pressable>
-            <Text accessibilityLabel={`${quantity} ${quantity === 1 ? 'cota' : 'cotas'}`} style={styles.counterValue}>{quantity}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Aumentar quantidade de cotas" accessibilityState={{ disabled: busy || quantity >= 10000 }} disabled={busy || quantity >= 10000} onPress={() => setQuantity((n) => n + 1)} style={styles.counterButton}><Text style={styles.counterButtonText}>+</Text></Pressable>
+
+      <Card>
+        <View style={styles.balanceHeader}>
+          <IconTile symbol={{ ios: 'chart.pie.fill', android: 'pie_chart', web: 'pie_chart' }} />
+          <Text variant="title3" accessibilityRole="header" style={styles.shrink}>Minhas cotas</Text>
+        </View>
+        {shareBalance !== null ? (
+          <View style={styles.balance}>
+            <Text variant="amount">{shareBalance}</Text>
+            <Text variant="title3" color="textSecondary">{plural(shareBalance)}</Text>
           </View>
-          <Action title={busy ? 'Preparando...' : 'Gerar cobrança fictícia'} disabled={busy} onPress={create} />
-        </View>
+        ) : null}
+        {balanceLoading ? <View style={styles.inline}><ActivityIndicator color={theme.tint} /><Text color="textSecondary">Consultando suas cotas...</Text></View> : null}
+        {balanceError ? <StatusMessage tone="danger" role="alert">{shareBalance === null ? 'Não foi possível consultar suas cotas.' : 'Não foi possível atualizar. O saldo exibido é da última consulta.'}</StatusMessage> : null}
+        <Button variant="secondary" size="regular" symbol={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }} title="Atualizar cotas" disabled={balanceLoading} onPress={() => void updateBalance()} />
+      </Card>
+
+      <Card>
+        <CardHeader symbol={{ ios: 'building.columns.fill', android: 'account_balance', web: 'account_balance' }} title="Investimento disponível" />
+        <Text variant="headline">Fundo CotaGo</Text>
+        <Text color="textSecondary">O valor será apresentado antes da confirmação.</Text>
+      </Card>
+
+      {loading ? (
+        <Card style={styles.centered}>
+          <ActivityIndicator color={theme.tint} />
+          <Text color="textSecondary">Preparando sua carteira...</Text>
+        </Card>
       ) : null}
+
+      {!loading && storageError ? actions : null}
+
+      {!loading && !storageError && !intent ? (
+        <Card>
+          <CardHeader
+            symbol={{ ios: 'cart.fill', android: 'shopping_cart', web: 'shopping_cart' }}
+            title="Simular compra de cotas"
+            description="Escolha a quantidade. Mostraremos o valor antes da confirmação."
+          />
+          <Text variant="subheadline" emphasized color="textSecondary">Quantidade de cotas</Text>
+          <View style={[styles.stepper, { backgroundColor: theme.background, borderColor: theme.separator }]}>
+            <StepperButton symbol="minus" label="Diminuir quantidade de cotas" disabled={busy || quantity <= 1} onPress={() => setQuantity((n) => n - 1)} />
+            <View style={styles.stepperValue}>
+              <Text variant="amount" accessibilityLabel={`${quantity} ${plural(quantity)}`}>{quantity}</Text>
+              <Text variant="footnote">{plural(quantity)}</Text>
+            </View>
+            <StepperButton symbol="plus" label="Aumentar quantidade de cotas" disabled={busy || quantity >= 10000} onPress={() => setQuantity((n) => n + 1)} />
+          </View>
+          {actions}
+        </Card>
+      ) : null}
+
       {!loading && intent && !order ? (
-        <View style={styles.card}>
-          <Text accessibilityRole="header" style={styles.cardTitle}>Compra em preparação</Text>
-          <Text style={styles.text}>Sua tentativa de {intent.quantity} {intent.quantity === 1 ? 'cota' : 'cotas'} foi guardada. Continue para recuperar a cobrança sem criar outra compra.</Text>
-          <Action title={busy ? 'Buscando...' : 'Continuar compra'} disabled={busy} onPress={create} />
-        </View>
+        <Card>
+          <CardHeader
+            symbol={{ ios: 'hourglass', android: 'hourglass_empty', web: 'hourglass_empty' }}
+            title="Compra em preparação"
+            description={`Sua tentativa de ${intent.quantity} ${plural(intent.quantity)} foi guardada. Continue para recuperar a cobrança sem criar outra compra.`}
+          />
+          {actions}
+        </Card>
       ) : null}
+
       {!loading && order ? (
-        <View style={styles.card}>
-          <Text style={styles.badge}>SIMULAÇÃO • DINHEIRO FICTÍCIO</Text>
-          <Text accessibilityRole="header" style={styles.cardTitle}>{order.status === 'PAYMENT_CONFIRMED' ? 'Pagamento confirmado' : order.paymentStatus === 'PROCESSING' ? 'Pagamento em processamento' : intent.chargeExpired ? 'Cobrança vencida' : 'Confira sua compra'}</Text>
-          <View style={styles.summaryRow}><Text style={styles.text}>Quantidade</Text><Text style={styles.amount}>{order.quantity} {order.quantity === 1 ? 'cota' : 'cotas'}</Text></View>
-          <View style={styles.summaryRow}><Text style={styles.text}>Valor por cota</Text><Text style={styles.amount}>{money(order.unitPriceCents)}</Text></View>
-          <View style={styles.summaryRow}><Text style={styles.text}>Valor total</Text><Text style={styles.total}>{money(order.amountCents)}</Text></View>
-          {expiresAt ? <Text style={styles.text}>Vencimento: {expiresAt}</Text> : null}
-          {order.status === 'PAYMENT_CONFIRMED' ? <>
-            {confirmed ? <>
-              <Text accessibilityRole="header" style={styles.cardTitle}>Compra de teste concluída</Text>
-              <Text style={styles.text}>Suas cotas já estão disponíveis na carteira.</Text>
-              <Text style={styles.text}>Recibo: {order.quantity} {order.quantity === 1 ? 'cota' : 'cotas'} por {money(order.amountCents)}.</Text>
-              <Action title={showDetails ? 'Ocultar detalhes' : 'Ver detalhes'} secondary onPress={() => setShowDetails(!showDetails)} />
-              {showDetails ? <><Text selectable style={styles.reference}>Pagamento de teste: {order.txid}</Text><Text selectable style={styles.reference}>Rede: Base Sepolia · Transação: {issuance?.transactionHash}</Text></> : null}
-            </> : issuance?.status === 'FAILED' ? <Text style={styles.text}>O pagamento fictício foi confirmado, mas a emissão não foi concluída. A operação precisa ser analisada; consulte o status novamente mais tarde.</Text>
-              : <Text style={styles.text}>Pagamento fictício confirmado. Estamos aguardando a confirmação das cotas; sua compra ainda não foi concluída.</Text>}
-            <Action title={busy ? 'Consultando...' : 'Consultar status'} disabled={busy} secondary onPress={refresh} />
-            {confirmed ? <Action title="Simular nova compra" disabled={busy} onPress={startOver} /> : null}
-          </> : order.paymentStatus === 'PROCESSING' ? <>
-            <ActivityIndicator /><Text style={styles.text}>Estamos processando seu pagamento. Você pode acompanhar por aqui.</Text>
-            <Action title={busy ? 'Consultando...' : 'Consultar status'} disabled={busy} secondary onPress={refresh} />
-          </> : intent.chargeExpired ? <>
-            <Text style={styles.text}>Esta cobrança venceu e não pode mais ser paga. Você pode iniciar uma nova compra fictícia.</Text>
-            <Action title="Simular nova compra" disabled={busy} onPress={startOver} />
-            <Action title="Consultar status" disabled={busy} secondary onPress={refresh} />
-          </> : <>
-            <Text style={styles.text}>O pagamento usará apenas dinheiro fictício.</Text>
-            <Action title={busy ? 'Aguarde...' : 'Simular pagamento'} disabled={busy} onPress={pay} />
-            <Action title="Consultar status" disabled={busy} secondary onPress={refresh} />
-          </>}
-        </View>
+        <Card>
+          <View style={[styles.badge, { backgroundColor: theme.accentSurface }]}>
+            <Text variant="caption" emphasized style={[styles.badgeText, { color: theme.warning }]}>SIMULAÇÃO • DINHEIRO FICTÍCIO</Text>
+          </View>
+          <View style={styles.orderHeader}>
+            <SymbolView name={orderSymbol} size={26} tintColor={confirmed ? theme.success : expired && !paid ? theme.danger : theme.tint} />
+            <Text variant="title3" accessibilityRole="header" style={styles.shrink}>
+              {paid ? 'Pagamento confirmado' : processing ? 'Pagamento em processamento' : expired ? 'Cobrança vencida' : 'Confira sua compra'}
+            </Text>
+          </View>
+
+          <View style={styles.total}>
+            <Text variant="footnote">Valor total</Text>
+            <Text variant="amount">{money(order.amountCents)}</Text>
+          </View>
+
+          <View>
+            <SummaryRow label="Quantidade" value={`${order.quantity} ${plural(order.quantity)}`} />
+            <SummaryRow label="Valor por cota" value={money(order.unitPriceCents)} />
+            {expiresAt ? <SummaryRow label="Vencimento" value={expiresAt} /> : null}
+          </View>
+
+          {paid ? (
+            confirmed ? <>
+              <StatusMessage tone="success">{`Compra de teste concluída. Suas cotas já estão disponíveis na carteira. Recibo: ${order.quantity} ${plural(order.quantity)} por ${money(order.amountCents)}.`}</StatusMessage>
+              <Button variant="plain" size="regular" title={showDetails ? 'Ocultar detalhes' : 'Ver detalhes'} onPress={() => setShowDetails(!showDetails)} />
+              {showDetails ? (
+                <View style={[styles.details, { backgroundColor: theme.background }]}>
+                  <Text variant="footnote" selectable>Pagamento de teste: {order.txid}</Text>
+                  <Text variant="footnote" selectable>Rede: Base Sepolia · Transação: {issuance?.transactionHash}</Text>
+                </View>
+              ) : null}
+            </> : issuance?.status === 'FAILED'
+              ? <StatusMessage tone="danger">O pagamento fictício foi confirmado, mas a emissão não foi concluída. A operação precisa ser analisada; consulte o status novamente mais tarde.</StatusMessage>
+              : <View style={styles.inline}><ActivityIndicator color={theme.tint} /><Text color="textSecondary" style={styles.shrink}>Pagamento fictício confirmado. Estamos aguardando a confirmação das cotas; sua compra ainda não foi concluída.</Text></View>
+          ) : processing ? (
+            <View style={styles.inline}><ActivityIndicator color={theme.tint} /><Text color="textSecondary" style={styles.shrink}>Estamos processando seu pagamento. Você pode acompanhar por aqui.</Text></View>
+          ) : expired ? (
+            <StatusMessage tone="danger">Esta cobrança venceu e não pode mais ser paga. Você pode iniciar uma nova compra fictícia.</StatusMessage>
+          ) : (
+            <Text variant="callout" color="textSecondary">O pagamento usará apenas dinheiro fictício.</Text>
+          )}
+          <View style={styles.actionStack}>{actions}</View>
+        </Card>
       ) : null}
-      {message ? <Text accessibilityRole="alert" style={styles.message}>{message}</Text> : null}
-    </ScrollView>
+
+      {message ? <StatusMessage role="alert">{message}</StatusMessage> : null}
+
+      {offerPasskey ? (
+        <Card>
+          <CardHeader
+            symbol={{ ios: 'faceid', android: 'fingerprint', web: 'fingerprint' }}
+            title="Quer criar uma chave de acesso?"
+            description="Entre nas próximas vezes com o desbloqueio do aparelho, como digital, rosto ou PIN. Você pode continuar usando seu e-mail."
+          />
+          <View style={styles.tight}>
+            <PasskeyLinkAction onLinked={onPasskeyLinked} />
+            <Button variant="plain" title="Agora não" onPress={onPasskeyDeferred} />
+          </View>
+        </Card>
+      ) : null}
+
+
+      <Card>
+        <CardHeader symbol={{ ios: 'clock.arrow.circlepath', android: 'history', web: 'history' }} title="Histórico de compras" />
+        {historyLoading && history === null ? <View style={styles.inline}><ActivityIndicator color={theme.tint} /><Text color="textSecondary">Carregando histórico...</Text></View> : null}
+        {historyError ? <StatusMessage tone="danger" role="alert">Não foi possível atualizar o histórico.</StatusMessage> : null}
+        {history !== null && history.length === 0 ? <Text color="textSecondary">Você ainda não tem compras nesta página.</Text> : null}
+        {history && history.length > 0 ? (
+          <View>
+            {history.map((item) => (
+              <View key={item.id} style={[styles.historyRow, { borderTopColor: theme.separator }]}>
+                <View style={styles.shrink}>
+                  <Text variant="headline">{item.quantity} {plural(item.quantity)}</Text>
+                  <Text variant="footnote">{expirationDate(item.createdAt) ?? 'Data indisponível'}</Text>
+                  <Text variant="subheadline" color="textSecondary">{item.paymentStatus === 'CONFIRMED' ? item.issuanceStatus === 'CONFIRMED' ? 'Compra concluída' : item.issuanceStatus === 'FAILED' ? 'Compra em análise' : 'Preparando suas cotas' : item.paymentStatus === 'PROCESSING' ? 'Pagamento em processamento' : 'Aguardando pagamento'}</Text>
+                </View>
+                <Text variant="headline" style={styles.amountText}>{money(item.amountCents)}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        <Button variant="secondary" size="regular" title="Atualizar histórico" loadingTitle="Atualizando..." loading={historyLoading} onPress={() => void updateHistory()} />
+        {historyCursor ? <Button variant="plain" size="regular" title="Ver compras anteriores" disabled={historyLoading} onPress={() => void updateHistory(historyCursor)} /> : null}
+      </Card>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flexGrow: 1, gap: 20, paddingHorizontal: 20, paddingTop: 28, paddingBottom: 110, backgroundColor: '#f4f7fb' },
-  intro: { gap: 10 },
-  eyebrow: { color: '#2251a3', fontSize: 17, fontWeight: '700' },
-  title: { color: '#14213d', fontSize: 28, fontWeight: '700' },
-  text: { color: '#344054', fontSize: 17, lineHeight: 25, flexShrink: 1 },
-  card: { gap: 16, padding: 20, borderWidth: 1, borderColor: '#d9e3f0', borderRadius: 16, backgroundColor: '#fff' },
-  cardTitle: { color: '#14213d', fontSize: 21, fontWeight: '700' },
-  label: { color: '#14213d', fontSize: 17, fontWeight: '600' },
-  counter: { flexDirection: 'row', alignItems: 'center', gap: 24 },
-  counterButton: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#2251a3', borderRadius: 10 },
-  counterButtonText: { color: '#2251a3', fontSize: 28 },
-  counterValue: { minWidth: 32, color: '#14213d', textAlign: 'center', fontSize: 22, fontWeight: '700' },
-  button: { alignItems: 'center', justifyContent: 'center', minHeight: 54, padding: 12, borderRadius: 10, backgroundColor: '#2251a3' },
-  secondary: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#2251a3' },
-  buttonText: { color: '#fff', fontSize: 17, fontWeight: '700', textAlign: 'center' },
-  secondaryText: { color: '#2251a3' },
-  disabled: { opacity: 0.5 },
+  intro: { gap: 10, paddingTop: 8, paddingBottom: 4 },
+  shrink: { flexShrink: 1 },
+  tight: { gap: 4 },
+  actionStack: { gap: 10 },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  centered: { alignItems: 'center', paddingVertical: 32 },
+  balanceHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  balance: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 10,
+    borderRadius: Radius.field + 6,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  stepperButton: {
+    width: HitTarget.large,
+    height: HitTarget.large,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radius.capsule,
+  },
+  stepperValue: { alignItems: 'center' },
+  faded: { opacity: 0.4 },
   pressed: { opacity: 0.7 },
-  badge: { color: '#715000', fontSize: 13, fontWeight: '700' },
-  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, alignItems: 'baseline' },
-  amount: { color: '#14213d', fontSize: 17, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
-  total: { color: '#14213d', fontSize: 21, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
-  reference: { color: '#4b5565', fontSize: 14, lineHeight: 20 },
-  message: { color: '#8b351f', fontSize: 16, lineHeight: 24 },
+  badge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.capsule },
+  badgeText: { letterSpacing: 0.6 },
+  orderHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  total: { gap: 2 },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  summaryValue: { flexShrink: 1, textAlign: 'right' },
+  historyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  amountText: { textAlign: 'right', fontVariant: ['tabular-nums'] },
+  details: { gap: 6, padding: 12, borderRadius: Radius.field },
 });
