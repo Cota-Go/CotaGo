@@ -3,9 +3,9 @@ import { baseSepolia } from "viem/chains";
 
 const abi = parseAbi(["function balanceOf(address) view returns (uint256)", "function decimals() view returns (uint8)"]);
 
-export async function getShareBalance(wallet: string): Promise<string> {
+export async function getShareBalance(wallet: string, selectedContract?: string): Promise<string> {
   const rpc = process.env.SHARES_RPC_URL;
-  const contract = process.env.SHARES_CONTRACT_ADDRESS;
+  const contract = selectedContract ?? process.env.SHARES_CONTRACT_ADDRESS;
   if (!rpc || !contract || !isAddress(contract) || !isAddress(wallet)) throw new Error("Configuração de saldo indisponível");
   const url = new URL(rpc);
   if (url.protocol !== "https:" || url.username || url.password || url.hash) throw new Error("RPC inválido");

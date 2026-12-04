@@ -38,6 +38,16 @@ test("cria ordem congelada e reaproveita chave; outro usuário não pode pagar",
   expect(first.status).toBe("PENDING_PAYMENT");
 });
 
+test('preço e contrato pertencem ao investimento e chave não pode ser reutilizada para outro', async () => {
+  const { repo } = fixture();
+  const pix: PixGateway = { ensureAccount: async () => {}, createCharge: async () => ({ txid: 'test-txid', expiresAt: new Date('2030-01-01T00:00:00Z') }), pay: async () => {} };
+  const service = new Orders(repo, pix, 'custody', 1000, async id => id === 'estabilidade' ? { id, name: 'Estabilidade', unitPriceCents: 2000, contractAddress: '0x0000000000000000000000000000000000000123', active: true } : null);
+  const order = await service.create(userId, key, 2, 'estabilidade');
+  expect(order).toMatchObject({ investmentId: 'estabilidade', investmentName: 'Estabilidade', unitPriceCents: 2000, amountCents: 4000, investmentContractAddress: '0x0000000000000000000000000000000000000123' });
+  await expect(service.create(userId, key, 2, 'outro')).rejects.toBeInstanceOf(OrderConflict);
+  await expect(service.create(userId, 'b61a71d1-b9fd-42d0-ae71-f23c56b98753', 1, 'inexistente')).rejects.toBeInstanceOf(OrderConflict);
+});
+
 test("pagamento aceito fica em processamento até o webhook e não regride na repetição", async () => {
   const { service, repo } = fixture();
   const order = await service.create(userId, key, 1);
@@ -104,7 +114,7 @@ test("recibo só aparece após pagamento e emissão confirmados, sem expor dados
   order.issuance.status = "SIGNED";
   expect((await read()).receipt).toBeNull();
   order.issuance.status = "CONFIRMED";
-  expect((await read()).receipt).toEqual({ paymentId: "test-txid", amountCents: 2000, quantity: 2, status: "CONFIRMED", chainId: 84532, transactionHash: "0xhash", simulated: true });
+  expect((await read()).receipt).toEqual({ paymentId: "test-txid", investmentId: 'cotago-legacy', investmentName: 'Fundo CotaGo', amountCents: 2000, quantity: 2, status: "CONFIRMED", chainId: 84532, transactionHash: "0xhash", simulated: true });
 });
 
 test("webhook rejeita assinatura inválida e dados divergentes; repetição é idempotente", async () => {
