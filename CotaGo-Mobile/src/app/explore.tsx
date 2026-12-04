@@ -2,13 +2,10 @@ import { usePrivy } from '@privy-io/expo';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { SocialAuth } from '@/components/auth/alternate-auth';
-import { socialProviders } from '@/components/auth/auth-config';
 import { PasskeyLinkAction } from '@/components/passkey-actions';
 
 export default function HomeScreen() {
   const { logout, user } = usePrivy();
-  const [managingAccess, setManagingAccess] = useState(false);
   const [deferredPasskey, setDeferredPasskey] = useState(false);
   const [linkedPasskeyUserId, setLinkedPasskeyUserId] = useState<string | null>(null);
   const hasPasskey = !!user && (user.linked_accounts.some((account) => account.type === 'passkey') || linkedPasskeyUserId === user.id);
@@ -43,28 +40,13 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      {!offerPasskey || socialProviders.length > 0 ? <View style={styles.card}>
-        <Text accessibilityRole="header" style={styles.cardTitle}>Outras opções de acesso</Text>
-        <Text style={styles.text}>Vincule outro acesso à mesma conta e carteira.</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: managingAccess }}
-          onPress={() => setManagingAccess((current) => !current)}
-          style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
-          <Text style={styles.secondaryButtonText}>
-            {managingAccess ? 'Fechar opções de acesso' : 'Gerenciar opções de acesso'}
-          </Text>
-        </Pressable>
-        {managingAccess ? (
-          <View style={styles.accessOptions}>
-            {!offerPasskey ? <>
-              <Text style={styles.text}>{hasPasskey ? 'Sua conta já possui uma chave de acesso. Se precisar, você pode adicionar outra.' : 'Crie uma chave de acesso para usar o desbloqueio do aparelho.'}</Text>
-              <PasskeyLinkAction hasPasskey={hasPasskey} onLinked={setLinkedPasskeyUserId} />
-            </> : null}
-            <SocialAuth providers={socialProviders} mode="link" />
-          </View>
-        ) : null}
+      {hasPasskey ? <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.cardTitle}>Chave de acesso ativa</Text>
+        <Text style={styles.text}>Você pode entrar usando o desbloqueio do aparelho.</Text>
       </View> : null}
+      {!hasPasskey && deferredPasskey ? <Pressable accessibilityRole="button" onPress={() => setDeferredPasskey(false)} style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
+        <Text style={styles.secondaryButtonText}>Configurar chave de acesso</Text>
+      </Pressable> : null}
 
       <Pressable
         accessibilityRole="button"
@@ -86,7 +68,6 @@ const styles = StyleSheet.create({
   cardTitle: { color: '#14213d', fontSize: 20, fontWeight: '700' },
   secondaryButton: { alignItems: 'center', justifyContent: 'center', minHeight: 50, borderWidth: 1, borderColor: '#2251a3', borderRadius: 8, padding: 12 },
   secondaryButtonText: { color: '#1d458c', fontSize: 16, fontWeight: '700', textAlign: 'center' },
-  accessOptions: { gap: 16, paddingTop: 6 },
   logoutButton: { alignItems: 'center', justifyContent: 'center', minHeight: 50, padding: 12 },
   logoutButtonText: { color: '#344054', fontSize: 17, fontWeight: '600', textAlign: 'center' },
   pressed: { opacity: 0.7 },
