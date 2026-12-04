@@ -1,0 +1,9 @@
+$kind: http-request
+description: Verifica se o simulador responde. Também requer autenticação de serviço.
+url: "{{pix_base_url}}/health"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{pix_api_key}}"
+order: 1000

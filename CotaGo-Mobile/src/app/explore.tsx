@@ -1,180 +1,93 @@
-import { Image } from 'expo-image';
-import { SymbolView } from 'expo-symbols';
-import { Platform, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usePrivy } from '@privy-io/expo';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { ExternalLink } from '@/components/external-link';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Collapsible } from '@/components/ui/collapsible';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { SocialAuth } from '@/components/auth/alternate-auth';
+import { socialProviders } from '@/components/auth/auth-config';
+import { PasskeyLinkAction } from '@/components/passkey-actions';
 
-export default function TabTwoScreen() {
-  const safeAreaInsets = useSafeAreaInsets();
-  const insets = {
-    ...safeAreaInsets,
-    bottom: safeAreaInsets.bottom + BottomTabInset + Spacing.three,
-  };
-  const theme = useTheme();
-
-  const contentPlatformStyle = Platform.select({
-    android: {
-      paddingTop: insets.top,
-      paddingLeft: insets.left,
-      paddingRight: insets.right,
-      paddingBottom: insets.bottom,
-    },
-    web: {
-      paddingTop: Spacing.six,
-      paddingBottom: Spacing.four,
-    },
-  });
+export default function HomeScreen() {
+  const { logout, user } = usePrivy();
+  const [managingAccess, setManagingAccess] = useState(false);
+  const [deferredPasskey, setDeferredPasskey] = useState(false);
+  const [linkedPasskeyUserId, setLinkedPasskeyUserId] = useState<string | null>(null);
+  const hasPasskey = !!user && (user.linked_accounts.some((account) => account.type === 'passkey') || linkedPasskeyUserId === user.id);
+  const offerPasskey = !hasPasskey && !deferredPasskey;
 
   return (
-    <ScrollView
-      style={[styles.scrollView, { backgroundColor: theme.background }]}
-      contentInset={insets}
-      contentContainerStyle={[styles.contentContainer, contentPlatformStyle]}>
-      <ThemedView style={styles.container}>
-        <ThemedView style={styles.titleContainer}>
-          <ThemedText type="subtitle">Explore</ThemedText>
-          <ThemedText style={styles.centerText} themeColor="textSecondary">
-            This starter app includes example{'\n'}code to help you get started.
-          </ThemedText>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
+      <View style={styles.intro}>
+        <Text style={styles.eyebrow}>CotaGo</Text>
+        <Text accessibilityRole="header" style={styles.title}>Olá! Boas-vindas ao CotaGo.</Text>
+        <Text style={styles.text}>Gerencie suas opções de acesso e sua conta.</Text>
+      </View>
 
-          <ExternalLink href="https://docs.expo.dev" asChild>
-            <Pressable style={({ pressed }) => pressed && styles.pressed}>
-              <ThemedView type="backgroundElement" style={styles.linkButton}>
-                <ThemedText type="link">Expo documentation</ThemedText>
-                <SymbolView
-                  tintColor={theme.text}
-                  name={{ ios: 'arrow.up.right.square', android: 'link', web: 'link' }}
-                  size={12}
-                />
-              </ThemedView>
-            </Pressable>
-          </ExternalLink>
-        </ThemedView>
+      {user && linkedPasskeyUserId === user.id ? (
+        <Text accessibilityRole="alert" style={styles.text}>Chave de acesso vinculada à sua conta.</Text>
+      ) : null}
 
-        <ThemedView style={styles.sectionsWrapper}>
-          <Collapsible title="File-based routing">
-            <ThemedText type="small">
-              This app has two screens: <ThemedText type="code">src/app/index.tsx</ThemedText> and{' '}
-              <ThemedText type="code">src/app/explore.tsx</ThemedText>
-            </ThemedText>
-            <ThemedText type="small">
-              The layout file in <ThemedText type="code">src/app/_layout.tsx</ThemedText> sets up
-              the tab navigator.
-            </ThemedText>
-            <ExternalLink href="https://docs.expo.dev/router/introduction">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
+      {offerPasskey ? (
+        <View style={styles.card}>
+          <Text accessibilityRole="header" style={styles.cardTitle}>Quer criar uma chave de acesso?</Text>
+          <Text style={styles.text}>
+            Entre nas próximas vezes com o desbloqueio do aparelho, como digital, reconhecimento facial ou PIN.
+            Seu aparelho vai mostrar as opções disponíveis. Você pode continuar usando seu e-mail.
+          </Text>
+          <PasskeyLinkAction onLinked={setLinkedPasskeyUserId} />
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setDeferredPasskey(true)}
+            style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
+            <Text style={styles.secondaryButtonText}>Agora não</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
-          <Collapsible title="Android, iOS, and web support">
-            <ThemedView type="backgroundElement" style={styles.collapsibleContent}>
-              <ThemedText type="small">
-                You can open this project on Android, iOS, and the web. To open the web version,
-                press <ThemedText type="smallBold">w</ThemedText> in the terminal running this
-                project.
-              </ThemedText>
-              <Image
-                source={require('@/assets/images/tutorial-web.png')}
-                style={styles.imageTutorial}
-              />
-            </ThemedView>
-          </Collapsible>
+      {!offerPasskey || socialProviders.length > 0 ? <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.cardTitle}>Outras opções de acesso</Text>
+        <Text style={styles.text}>Vincule outro acesso à mesma conta e carteira.</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: managingAccess }}
+          onPress={() => setManagingAccess((current) => !current)}
+          style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
+          <Text style={styles.secondaryButtonText}>
+            {managingAccess ? 'Fechar opções de acesso' : 'Gerenciar opções de acesso'}
+          </Text>
+        </Pressable>
+        {managingAccess ? (
+          <View style={styles.accessOptions}>
+            {!offerPasskey ? <>
+              <Text style={styles.text}>{hasPasskey ? 'Sua conta já possui uma chave de acesso. Se precisar, você pode adicionar outra.' : 'Crie uma chave de acesso para usar o desbloqueio do aparelho.'}</Text>
+              <PasskeyLinkAction hasPasskey={hasPasskey} onLinked={setLinkedPasskeyUserId} />
+            </> : null}
+            <SocialAuth providers={socialProviders} mode="link" />
+          </View>
+        ) : null}
+      </View> : null}
 
-          <Collapsible title="Images">
-            <ThemedText type="small">
-              For static images, you can use the <ThemedText type="code">@2x</ThemedText> and{' '}
-              <ThemedText type="code">@3x</ThemedText> suffixes to provide files for different
-              screen densities.
-            </ThemedText>
-            <Image source={require('@/assets/images/react-logo.png')} style={styles.imageReact} />
-            <ExternalLink href="https://reactnative.dev/docs/images">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
-
-          <Collapsible title="Light and dark mode components">
-            <ThemedText type="small">
-              This template has light and dark mode support. The{' '}
-              <ThemedText type="code">useColorScheme()</ThemedText> hook lets you inspect what the
-              user&apos;s current color scheme is, and so you can adjust UI colors accordingly.
-            </ThemedText>
-            <ExternalLink href="https://docs.expo.dev/develop/user-interface/color-themes/">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
-
-          <Collapsible title="Animations">
-            <ThemedText type="small">
-              This template includes an example of an animated component. The{' '}
-              <ThemedText type="code">src/components/ui/collapsible.tsx</ThemedText> component uses
-              the powerful <ThemedText type="code">react-native-reanimated</ThemedText> library to
-              animate opening this hint.
-            </ThemedText>
-          </Collapsible>
-        </ThemedView>
-        {Platform.OS === 'web' && <WebBadge />}
-      </ThemedView>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => void logout()}
+        style={({ pressed }) => [styles.logoutButton, pressed && styles.pressed]}>
+        <Text style={styles.logoutButtonText}>Sair da conta</Text>
+      </Pressable>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollView: {
-    flex: 1,
-  },
-  contentContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-  },
-  container: {
-    maxWidth: MaxContentWidth,
-    flexGrow: 1,
-  },
-  titleContainer: {
-    gap: Spacing.three,
-    alignItems: 'center',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.six,
-  },
-  centerText: {
-    textAlign: 'center',
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  linkButton: {
-    flexDirection: 'row',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.five,
-    justifyContent: 'center',
-    gap: Spacing.one,
-    alignItems: 'center',
-  },
-  sectionsWrapper: {
-    gap: Spacing.five,
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.three,
-  },
-  collapsibleContent: {
-    alignItems: 'center',
-  },
-  imageTutorial: {
-    width: '100%',
-    aspectRatio: 296 / 171,
-    borderRadius: Spacing.three,
-    marginTop: Spacing.two,
-  },
-  imageReact: {
-    width: 100,
-    height: 100,
-    alignSelf: 'center',
-  },
+  page: { flexGrow: 1, gap: 20, paddingHorizontal: 20, paddingVertical: 28, backgroundColor: '#f4f7fb' },
+  intro: { gap: 10 },
+  eyebrow: { color: '#2251a3', fontSize: 17, fontWeight: '700' },
+  title: { color: '#14213d', fontSize: 28, fontWeight: '700' },
+  text: { color: '#344054', fontSize: 17, lineHeight: 25 },
+  card: { gap: 14, padding: 20, borderWidth: 1, borderColor: '#d9e3f0', borderRadius: 16, backgroundColor: '#fff' },
+  cardTitle: { color: '#14213d', fontSize: 20, fontWeight: '700' },
+  secondaryButton: { alignItems: 'center', justifyContent: 'center', minHeight: 50, borderWidth: 1, borderColor: '#2251a3', borderRadius: 8, padding: 12 },
+  secondaryButtonText: { color: '#1d458c', fontSize: 16, fontWeight: '700', textAlign: 'center' },
+  accessOptions: { gap: 16, paddingTop: 6 },
+  logoutButton: { alignItems: 'center', justifyContent: 'center', minHeight: 50, padding: 12 },
+  logoutButtonText: { color: '#344054', fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  pressed: { opacity: 0.7 },
 });

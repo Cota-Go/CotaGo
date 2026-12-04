@@ -1,0 +1,17 @@
+$kind: http-request
+description: Criação idempotente da conta fictícia de custódia.
+url: "{{pix_base_url}}/accounts/custody"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "kind": "CUSTODY"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{pix_api_key}}"
+order: 3000

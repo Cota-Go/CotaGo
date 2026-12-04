@@ -2,7 +2,8 @@
   "name": "cotago-backend",
   "private": true,
   "scripts": {
-    "dev": "docker compose up --build api",
+    "dev": "node scripts/ensure-pix-config.mjs && docker compose up --build api pix-simulator",
+    "dev:chain": "node scripts/ensure-pix-config.mjs && docker compose --profile chain up --build api pix-simulator issuance-worker",
     "dev:remote": "node scripts/dev.mjs remote",
     "db:up": "docker compose up -d --wait investments-db pix-db",
     "db:down": "docker compose down",
@@ -11,6 +12,9 @@
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma generate",
     "privy:test-token": "node scripts/privy-test-token.mjs",
+    "issuance:worker": "tsx scripts/issuance-worker.ts",
+    "issuance:worker:dev": "node --env-file=.env.issuance.local --import tsx scripts/issuance-worker.ts",
+    "issuance:stop": "docker compose --profile chain stop issuance-worker",
     "postinstall": "prisma generate",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand"
   },
@@ -23,7 +27,13 @@
     "next": "^16.4.6",
     "pg": "^8.23.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15",
+    "viem": "^2.58.8"
+  },
+  "overrides": {
+    "effect": "^3.22.1",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@swc/jest": "^0.2.39",
@@ -35,7 +45,6 @@
     "jest": "^30.5.2",
     "jose": "^6.2.18",
     "prisma": "^7.10.1",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }
 }

@@ -1,0 +1,560 @@
+openapi: 3.0.3
+info:
+  title: CotaGo — ordens e simulador de Pix fictício
+  version: 0.1.0
+  description: >
+    Contrato das rotas de ordens e do simulador interno. Os valores são
+    fictícios, em centavos, e a confirmação de pagamento não emite cotas.
+    O simulador não implementa Pix real. As rotas internas não devem ser
+    chamadas diretamente pelo aplicativo móvel.
+servers:
+  - url: http://localhost:3000
+    description: API de investimentos local
+tags:
+  - name: Carteiras
+  - name: Ordens
+  - name: Webhook interno
+  - name: Simulador interno
+paths:
+  /api/wallets/me/shares:
+    get:
+      tags: [Carteiras]
+      summary: Consultar saldo de cotas fictícias da carteira autenticada
+      description: Consulta balanceOf na Base Sepolia, usando a carteira verificada pelo servidor. A quantidade é uma string decimal inteira.
+      security:
+        - PrivyBearer: []
+      responses:
+        '200':
+          description: Saldo consultado na rede de testes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [quantity, network, simulated]
+                properties:
+                  quantity: { type: string, pattern: '^(0|[1-9][0-9]*)$', example: '14' }
+                  network: { type: string, enum: [base-sepolia] }
+                  simulated: { type: boolean, enum: [true] }
+        '401': { description: Sessão ausente ou inválida }
+        '404': { description: Carteira não encontrada }
+        '409': { description: Carteira ainda não está pronta }
+        '503': { description: Rede ou configuração indisponível }
+  /api/orders:
+    get:
+      tags: [Ordens]
+      summary: Histórico de pagamentos do usuário autenticado
+      description: Inclui ordens pendentes, em processamento e confirmadas, da mais recente à mais antiga. A confirmação do pagamento não significa emissão confirmada.
+      security:
+        - PrivyBearer: []
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+        - in: query
+          name: cursor
+          description: nextCursor retornado pela página anterior.
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Página do histórico sem identificadores internos de pagamento.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, createdAt, quantity, amountCents, paymentStatus, issuanceStatus]
+                      properties:
+                        id: { type: string, format: uuid }
+                        createdAt: { type: string, format: date-time }
+                        quantity: { type: integer }
+                        amountCents: { type: integer }
+                        paymentStatus: { type: string, enum: [AWAITING_PAYMENT, PROCESSING, CONFIRMED] }
+                        issuanceStatus: { type: string, nullable: true, enum: [PENDING, PREPARING, SIGNED, CONFIRMED, FAILED] }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      tags: [Ordens]
+      summary: Criar ou recuperar uma ordem fictícia
+      description: >
+        Exige sessão Privy sincronizada. A chave é única por usuário:
+        reutilize-a para repetir a mesma ordem; quantidade diferente
+        com a mesma chave retorna conflito. Preço e quantidade são congelados.
+      security:
+        - PrivyBearer: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          description: UUID da operação, estável nas repetições.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties:
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000
+                  example: 1
+      responses:
+        '201':
+          $ref: '#/components/responses/OrderResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/orders/{id}:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    get:
+      tags: [Ordens]
+      summary: Consultar ordem do usuário autenticado
+      security:
+        - PrivyBearer: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OrderResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/orders/{id}/pay:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Ordens]
+      summary: Solicitar pagamento fictício da própria ordem
+      description: >
+        A confirmação por webhook é assíncrona. Consulte a ordem para
+        acompanhar o status; PAYMENT_CONFIRMED não significa emissão de cotas.
+        Se a cobrança vencer, a operação retorna 409 com code CHARGE_EXPIRED.
+        A ordem permanece PENDING_PAYMENT; o vencimento não confirma pagamento.
+      security:
+        - PrivyBearer: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OrderResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/webhooks/pix:
+    post:
+      tags: [Webhook interno]
+      summary: Receber confirmação do simulador
+      description: >
+        Endpoint entre serviços. O cabeçalho x-pix-signature contém
+        sha256= seguido do HMAC-SHA256 hexadecimal do corpo bruto em UTF-8.
+        A assinatura e os dados congelados da ordem são verificados antes
+        da confirmação; o receptor aceita entregas repetidas correspondentes.
+      security:
+        - PixSignature: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentEvent'
+      responses:
+        '200':
+          description: Evento aceito.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received:
+                    type: boolean
+                    enum: [true]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /health:
+    servers:
+      - url: http://localhost:3001
+        description: Simulador local, restrito ao computador
+    get:
+      tags: [Simulador interno]
+      summary: Verificar processo do simulador
+      security:
+        - SimulatorBearer: []
+      responses:
+        '200':
+          description: Processo disponível; não garante saúde do banco.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, mode]
+                properties:
+                  status: { type: string, enum: [ok] }
+                  mode: { type: string, enum: [simulated] }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /accounts/{accountId}:
+    servers:
+      - url: http://localhost:3001
+        description: Simulador local, restrito ao computador
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+    put:
+      tags: [Simulador interno]
+      summary: Criar ou recuperar conta fictícia
+      description: >
+        INVESTOR recebe saldo inicial configurado no servidor apenas na
+        criação. CUSTODY inicia zerada. A repetição não altera o saldo.
+      security:
+        - SimulatorBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind:
+                  type: string
+                  enum: [INVESTOR, CUSTODY]
+      responses:
+        '200':
+          $ref: '#/components/responses/AccountResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Simulador interno]
+      summary: Consultar saldo de conta fictícia
+      security:
+        - SimulatorBearer: []
+      responses:
+        '200':
+          $ref: '#/components/responses/AccountResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /charges:
+    servers:
+      - url: http://localhost:3001
+        description: Simulador local, restrito ao computador
+    post:
+      tags: [Simulador interno]
+      summary: Criar ou recuperar cobrança fictícia
+      description: >
+        externalId é único e idempotente. Repetição com dados diferentes
+        retorna 409. Uma cobrança criada diretamente não corresponde a uma
+        ordem de investimentos, e seu webhook será rejeitado por essa API.
+      security:
+        - SimulatorBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChargeInput'
+      responses:
+        '200':
+          $ref: '#/components/responses/ChargeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /charges/{txid}:
+    servers:
+      - url: http://localhost:3001
+        description: Simulador local, restrito ao computador
+    parameters:
+      - $ref: '#/components/parameters/Txid'
+    get:
+      tags: [Simulador interno]
+      summary: Consultar cobrança fictícia
+      security:
+        - SimulatorBearer: []
+      responses:
+        '200':
+          $ref: '#/components/responses/ChargeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /charges/{txid}/pay:
+    servers:
+      - url: http://localhost:3001
+        description: Simulador local, restrito ao computador
+    parameters:
+      - $ref: '#/components/parameters/Txid'
+    post:
+      tags: [Simulador interno]
+      summary: Pagar cobrança com saldo fictício
+      description: >
+        Débito, crédito, lançamentos e registro do evento são atômicos no
+        banco do simulador. A entrega do webhook ocorre depois, com retry.
+        Após o vencimento, uma cobrança pendente retorna 409 com código
+        CHARGE_EXPIRED. Cobranças já pagas continuam idempotentes.
+      security:
+        - SimulatorBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [payerAccountId]
+              properties:
+                payerAccountId:
+                  $ref: '#/components/schemas/SimulatorId'
+      responses:
+        '200':
+          $ref: '#/components/responses/ChargeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  securitySchemes:
+    PrivyBearer:
+      type: http
+      scheme: bearer
+      description: Token Privy do usuário; não armazenar na especificação.
+    SimulatorBearer:
+      type: http
+      scheme: bearer
+      description: Chave de serviço PIX_API_KEY; nunca usar no aplicativo móvel.
+    PixSignature:
+      type: apiKey
+      in: header
+      name: x-pix-signature
+      description: HMAC-SHA256 do corpo bruto, com prefixo sha256=.
+  parameters:
+    OrderId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/SimulatorId'
+    Txid:
+      name: txid
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    SimulatorId:
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: '^[A-Za-z0-9:_-]+$'
+      example: investidor-teste
+    Order:
+      type: object
+      required: [id, quantity, unitPriceCents, amountCents, status, txid, expiresAt, issuance, simulated]
+      properties:
+        id: { type: string, format: uuid }
+        quantity: { type: integer, minimum: 1 }
+        unitPriceCents: { type: integer, minimum: 1, example: 1000 }
+        amountCents: { type: integer, minimum: 1, example: 1000 }
+        status: { type: string, enum: [PENDING_PAYMENT, PAYMENT_CONFIRMED] }
+        paymentStatus:
+          type: string
+          enum: [AWAITING_PAYMENT, PROCESSING, CONFIRMED]
+          description: PROCESSING indica pagamento aceito pelo simulador aguardando webhook; CONFIRMED não significa emissão concluída.
+        txid: { type: string, format: uuid, nullable: true }
+        expiresAt: { type: string, format: date-time, nullable: true, description: Vencimento da cobrança; null quando ainda não registrado ou em ordens antigas. }
+        issuance:
+          type: object
+          nullable: true
+          description: Estado da emissão; CONFIRMED só após verificar a transação e o evento na rede configurada.
+          required: [status, chainId, transactionHash]
+          properties:
+            status: { type: string, enum: [PENDING, PREPARING, SIGNED, CONFIRMED, FAILED] }
+            chainId: { type: integer, nullable: true }
+            transactionHash: { type: string, nullable: true }
+        receipt:
+          type: object
+          nullable: true
+          description: Disponível somente após confirmação do pagamento e da emissão; identificador e transação são dados de teste.
+          required: [paymentId, amountCents, quantity, status, chainId, transactionHash, simulated]
+          properties:
+            paymentId: { type: string }
+            amountCents: { type: integer }
+            quantity: { type: integer }
+            status: { type: string, enum: [CONFIRMED] }
+            chainId: { type: integer }
+            transactionHash: { type: string }
+            simulated: { type: boolean, enum: [true] }
+        simulated: { type: boolean, enum: [true] }
+    PaymentEvent:
+      type: object
+      required: [eventId, type, txid, externalId, payerAccountId, recipientAccountId, amountCents, status]
+      properties:
+        eventId: { type: string, format: uuid }
+        type: { type: string, enum: [charge.paid] }
+        txid: { type: string, format: uuid }
+        externalId: { type: string, format: uuid, description: Identificador da ordem. }
+        payerAccountId: { $ref: '#/components/schemas/SimulatorId' }
+        recipientAccountId: { $ref: '#/components/schemas/SimulatorId' }
+        amountCents: { type: integer, minimum: 1, example: 1000 }
+        status: { type: string, enum: [PAID] }
+    Account:
+      type: object
+      required: [id, kind, balanceCents, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/SimulatorId' }
+        kind: { type: string, enum: [INVESTOR, CUSTODY] }
+        balanceCents: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+    ChargeInput:
+      type: object
+      required: [externalId, payerAccountId, recipientAccountId, amountCents]
+      properties:
+        externalId: { $ref: '#/components/schemas/SimulatorId' }
+        payerAccountId: { $ref: '#/components/schemas/SimulatorId' }
+        recipientAccountId: { $ref: '#/components/schemas/SimulatorId' }
+        amountCents: { type: integer, minimum: 1, maximum: 2000000000, example: 1000 }
+    Charge:
+      allOf:
+        - $ref: '#/components/schemas/ChargeInput'
+        - type: object
+          required: [txid, status, createdAt, expiresAt, paidAt]
+          properties:
+            txid: { type: string, format: uuid }
+            status: { type: string, enum: [PENDING, PAID, EXPIRED] }
+            createdAt: { type: string, format: date-time }
+            expiresAt: { type: string, format: date-time }
+            paidAt: { type: string, format: date-time, nullable: true }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        code: { type: string, description: Código estável presente em alguns erros, como CHARGE_EXPIRED. }
+  responses:
+    OrderResponse:
+      description: Ordem criada ou consultada.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [order]
+            properties:
+              order: { $ref: '#/components/schemas/Order' }
+    AccountResponse:
+      description: Conta fictícia.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Account' }
+    ChargeResponse:
+      description: Cobrança fictícia.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Charge' }
+    BadRequest:
+      description: Corpo, identificador ou cabeçalho inválido.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Autenticação ou assinatura ausente ou inválida.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Pagador não corresponde à cobrança.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Usuário ou recurso não encontrado.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Operação recusada ou incompatível com estado ou dados anteriores.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooLarge:
+      description: Corpo excede o limite da rota.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: Falha ou indisponibilidade na API de investimentos.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InternalError:
+      description: Falha interna no simulador.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

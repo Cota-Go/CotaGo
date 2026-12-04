@@ -1,0 +1,8 @@
+$kind: http-request
+description: Lista as ordens do usuário. Use nextCursor como cursor para a próxima página. PROCESSING aguarda o webhook; CONFIRMED indica pagamento confirmado, não emissão.
+url: "{{api_base_url}}/api/orders?limit=20"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{privy_access_token}}"

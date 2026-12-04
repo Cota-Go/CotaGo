@@ -5,6 +5,7 @@ import { PrivyClient } from "@privy-io/node";
 import { createSessionHandler } from "../src/modules/identity/http/controllers/session-controller";
 import { InvalidSessionError, WalletNotReadyError } from "../src/modules/identity/application/verified-identity-provider";
 import { PrivyIdentityProvider } from "../src/modules/identity/infrastructure/privy-identity-provider";
+import { PrivyAuthenticationProvider } from "../src/modules/identity/infrastructure/privy-authentication-provider";
 import { SyncSession } from "../src/modules/identity/application/use-cases/sync-session";
 import { IdentityService } from "../src/modules/identity/application/services/identity-service";
 import type { IdentityRepository } from "../src/modules/identity/application/identity-repository";
@@ -53,6 +54,25 @@ test("Privy valida assinatura, emissor, audiência e expiração antes de consul
   await assert.rejects(provider.verify(await token("wrong-app", "1h")), InvalidSessionError);
   await assert.rejects(provider.verify(await token("test-app", "-1s")), InvalidSessionError);
   assert.equal(calls, 1);
+});
+
+test("consulta de usuário limita espera e falha fechada quando Privy está indisponível", async () => {
+  const keys = await generateKeyPair("ES256", { extractable: true });
+  const client = new PrivyClient({ appId: "test-app", appSecret: "test-secret", jwtVerificationKey: await exportSPKI(keys.publicKey) });
+  const users = client.users();
+  const unavailable = new Error("Privy indisponível");
+  let calls = 0;
+  users._get = (async (id: string, options?: Parameters<typeof users._get>[1]) => {
+    calls++;
+    expect(id).toBe("did:privy:test");
+    expect(options).toMatchObject({ timeout: 20_000, maxRetries: 0 });
+    throw unavailable;
+  }) as unknown as typeof users._get;
+  const token = await new SignJWT({ sid: "session" })
+    .setProtectedHeader({ alg: "ES256", typ: "JWT" }).setIssuer("privy.io").setAudience("test-app")
+    .setSubject("did:privy:test").setIssuedAt().setExpirationTime("1h").sign(keys.privateKey);
+  await expect(new PrivyAuthenticationProvider(client).verifyUser(token)).rejects.toBe(unavailable);
+  expect(calls).toBe(1);
 });
 
 test("primeiro acesso e login posterior vinculam a carteira ao mesmo usuário", async () => {

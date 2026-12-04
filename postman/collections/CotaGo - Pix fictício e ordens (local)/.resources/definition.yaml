@@ -1,0 +1,8 @@
+$kind: collection
+description: Testes locais da API de investimentos e do simulador fictício. Os segredos privy_access_token e pix_api_key devem existir apenas como valores locais do Postman; não compartilhar na nuvem. A confirmação do pagamento não emite cotas.
+variables:
+  api_base_url: http://localhost:3000
+  pix_base_url: http://localhost:3001
+  idempotency_key: ""
+  order_id: ""
+  pix_txid: ""

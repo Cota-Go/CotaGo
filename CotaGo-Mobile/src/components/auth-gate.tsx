@@ -1,11 +1,14 @@
 import { useLoginWithEmail, usePrivy } from '@privy-io/expo';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Button, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SmsAuth, SocialAuth } from '@/components/auth/alternate-auth';
-import { smsEnabled, socialProviders } from '@/components/auth/auth-config';
+import { SocialAuth } from '@/components/auth/alternate-auth';
+import { socialProviders } from '@/components/auth/auth-config';
 import { PasskeyAuthActions } from '@/components/passkey-actions';
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
+const TOKEN_TIMEOUT_MS = 15000;
+const SYNC_TIMEOUT_MS = 75000;
+class SyncError extends Error {}
 
 // Apenas códigos conhecidos são exibidos durante o desenvolvimento; erros brutos
 // podem conter dados pessoais e não devem ser enviados aos logs.
@@ -39,28 +42,62 @@ function AuthGateContent({ children }: { children: ReactNode }) {
   const [codeSent, setCodeSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [method, setMethod] = useState<'email' | 'sms'>('email');
+  const [syncStage, setSyncStage] = useState<'session' | 'account' | null>(null);
   const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
   const autoSyncAttempted = useRef(false);
+  const activeSync = useRef<AbortController | null>(null);
+
+  useEffect(() => () => {
+    activeSync.current?.abort();
+    activeSync.current = null;
+  }, []);
 
   const sync = useCallback(async () => {
-    if (!user) return;
+    if (!user || activeSync.current) return;
+    const controller = new AbortController();
+    activeSync.current = controller;
     setBusy(true);
     setMessage('');
+    let stage: 'configuração' | 'sessão' | 'API' = 'configuração';
+    let timedOut = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      if (!apiUrl) throw new Error('Configure o endereço da API para continuar.');
-      const url = new URL(apiUrl);
-      if (url.protocol !== 'https:' && !(__DEV__ && url.protocol === 'http:')) throw new Error('O endereço da API precisa usar HTTPS.');
-      const token = await getAccessToken();
-      if (!token) throw new Error('Sua sessão expirou. Entre novamente.');
-      const response = await fetch(`${apiUrl.replace(/\/$/, '')}/api/session`, {
-        method: 'POST', headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!response.ok) throw new Error(response.status === 409 ? 'Sua conta ainda está sendo preparada. Tente novamente.' : 'Não foi possível conectar à sua conta. Tente novamente.');
-      setSyncedUserId(user.id);
+      if (!apiUrl) throw new SyncError('Configure o endereço da API para continuar.');
+      let url: URL;
+      try { url = new URL(apiUrl); }
+      catch { throw new SyncError('O endereço da API é inválido. Confira a configuração do aplicativo.'); }
+      if (url.protocol !== 'https:' && !(__DEV__ && url.protocol === 'http:')) throw new SyncError('O endereço da API precisa usar HTTPS.');
+      const withTimeout = async <T,>(operation: Promise<T>, duration: number, message: string): Promise<T> => {
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => { timedOut = true; reject(new SyncError(message)); controller.abort(); }, duration);
+        });
+        try { return await Promise.race([operation, timeout]); }
+        finally { if (timer) clearTimeout(timer); }
+      };
+      stage = 'sessão';
+      setSyncStage('session');
+      if (__DEV__) console.info('[CotaGo] Preparação da conta: obtendo sessão.');
+      const token = await withTimeout(getAccessToken(), TOKEN_TIMEOUT_MS, 'Não foi possível recuperar sua sessão a tempo. Verifique sua conexão e tente novamente.');
+      if (controller.signal.aborted) return;
+      if (!token) throw new SyncError('Sua sessão expirou. Entre novamente.');
+      stage = 'API';
+      setSyncStage('account');
+      if (__DEV__) console.info('[CotaGo] Preparação da conta: aguardando resposta da API.');
+      const response = await withTimeout(fetch(`${apiUrl.replace(/\/$/, '')}/api/session`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}` }, signal: controller.signal,
+      }), SYNC_TIMEOUT_MS, 'A preparação da conta demorou mais que o esperado. Verifique a conexão e tente novamente.');
+      if (__DEV__) console.info(`[CotaGo] Preparação da conta: API respondeu HTTP ${response.status}.`);
+      if (!response.ok) throw new SyncError(response.status === 409 ? 'Sua conta ainda está sendo preparada. Tente novamente.' : response.status === 401 ? 'Sua sessão não foi aceita. Saia e entre novamente.' : 'Não foi possível conectar à sua conta. Tente novamente.');
+      if (activeSync.current === controller && !controller.signal.aborted) setSyncedUserId(user.id);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Não foi possível conectar à sua conta.');
-    } finally { setBusy(false); }
+      if (activeSync.current === controller) {
+        if (__DEV__) console.warn(`[CotaGo] Preparação da conta: falha na etapa ${stage}${timedOut ? ' (tempo esgotado)' : ''}.`);
+        setMessage(error instanceof SyncError ? error.message : 'Não foi possível conectar à sua conta. Verifique a conexão e tente novamente.');
+      }
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (activeSync.current === controller) { activeSync.current = null; setSyncStage(null); setBusy(false); }
+    }
   }, [getAccessToken, user]);
 
   useEffect(() => {
@@ -75,12 +112,11 @@ function AuthGateContent({ children }: { children: ReactNode }) {
   return (
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Bem-vindo ao CotaGo</Text>
-      <Text style={styles.text}>{user ? 'Estamos preparando sua conta de investimentos.' : 'Entre ou crie sua conta. Você receberá um código para confirmar seu acesso.'}</Text>
+      <Text style={styles.text}>{user ? (message ? 'Não foi possível preparar sua conta de investimentos.' : 'Estamos preparando sua conta de investimentos.') : 'Entre ou crie sua conta. Você receberá um código para confirmar seu acesso.'}</Text>
+      {user && busy && syncStage ? <Text style={styles.text}>{syncStage === 'session' ? 'Verificando sua sessão...' : 'Conectando à sua conta. Isso pode levar alguns instantes...'}</Text> : null}
       {privyError ? <Text accessibilityRole="alert" style={styles.error}>Não foi possível conectar. Verifique sua internet e tente novamente.</Text> : null}
       {message ? <Text accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
       {!user ? <>
-        {smsEnabled ? <Button title={method === 'email' ? 'Usar telefone' : 'Usar e-mail'} disabled={busy} onPress={() => { setMethod(method === 'email' ? 'sms' : 'email'); setCodeSent(false); setCode(''); setMessage(''); }} /> : null}
-        {method === 'email' ? <>
         <Text style={styles.label}>E-mail</Text>
         <TextInput accessibilityLabel="E-mail" style={styles.input} value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" editable={!busy && !codeSent} />
         {codeSent ? <>
@@ -103,10 +139,9 @@ function AuthGateContent({ children }: { children: ReactNode }) {
           catch (error) { reportEmailAuthError(error); setMessage('Não foi possível enviar o código. Verifique sua conexão e tente novamente.'); }
           finally { setBusy(false); }
         }} />}
-        </> : <SmsAuth enabled={smsEnabled} mode="auth" />}
         <PasskeyAuthActions disabled={busy} />
         <SocialAuth providers={socialProviders} mode="auth" />
-        {(smsEnabled || socialProviders.length > 0) ? <Text style={styles.text}>Já possui uma conta? Entre pelo método usado antes e vincule os outros métodos nela.</Text> : null}
+        {socialProviders.length > 0 ? <Text style={styles.text}>Já possui uma conta? Entre pelo método usado antes e vincule os outros métodos nela.</Text> : null}
       </> : <>
         {busy ? <ActivityIndicator /> : <Button title="Tentar novamente" onPress={() => void sync()} />}
         <Button title="Sair" onPress={() => { setSyncedUserId(null); void logout(); }} />

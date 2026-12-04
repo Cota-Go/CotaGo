@@ -1,0 +1,17 @@
+$kind: http-request
+description: Criação idempotente. O saldo inicial fictício é definido pelo servidor; não envie dados reais.
+url: "{{pix_base_url}}/accounts/investor-postman"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "kind": "INVESTOR"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{pix_api_key}}"
+order: 2000

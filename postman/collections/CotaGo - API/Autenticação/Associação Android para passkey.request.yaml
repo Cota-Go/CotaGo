@@ -1,5 +1,7 @@
 $kind: http-request
-description: "Associação pública para Android. Responde 404 até que ANDROID_APP_PACKAGE e ANDROID_APP_SHA256_CERT_FINGERPRINT sejam configurados no backend."
+description: Arquivo público de associação Android. Retorna 404 até que ANDROID_APP_PACKAGE e ANDROID_APP_SHA256_CERT_FINGERPRINT estejam configurados no backend do ambiente correspondente.
 url: "{{base_url}}/.well-known/assetlinks.json"
 method: GET
+auth:
+  type: noauth
 order: 2000

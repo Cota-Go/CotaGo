@@ -4,8 +4,13 @@ services:
     build:
       context: .
       target: development
+    command: ["sh", "-c", "npx prisma migrate deploy && ./node_modules/.bin/next dev --webpack --hostname 0.0.0.0"]
     env_file:
       - path: .env.privy.local
+        required: false
+      - path: .env.pix.local
+        required: false
+      - path: .env.chain.local
         required: false
     ports:
       - "3000:3000"
@@ -14,11 +19,54 @@ services:
       COTAGO_ENV: local
       DATABASE_URL: postgresql://cotago:cotago_local@investments-db:5432/investments
       DIRECT_URL: postgresql://cotago:cotago_local@investments-db:5432/investments
+      PIX_SIMULATOR_URL: http://pix-simulator:3001
+      PIX_CUSTODY_ACCOUNT_ID: custody
     volumes:
       - ./src:/app/src
     depends_on:
       investments-db:
         condition: service_healthy
+      pix-db:
+        condition: service_healthy
+  issuance-worker:
+    profiles: [chain]
+    image: cotago-dev-api
+    build:
+      context: .
+      target: development
+    command: ["./node_modules/.bin/tsx", "scripts/issuance-worker.ts"]
+    env_file:
+      - path: .env.issuance.local
+        required: true
+    environment:
+      NODE_ENV: development
+      COTAGO_ENV: local
+      DATABASE_URL: postgresql://cotago:cotago_local@investments-db:5432/investments
+    volumes:
+      - ./src:/app/src:ro
+      - ./scripts:/app/scripts:ro
+    depends_on:
+      api:
+        condition: service_started
+      investments-db:
+        condition: service_healthy
+    restart: unless-stopped
+  pix-simulator:
+    build:
+      context: ../CotaGo-Pix-Simulator
+      target: development
+    env_file:
+      - path: .env.pix.local
+        required: false
+    ports:
+      - "127.0.0.1:3001:3001"
+    environment:
+      NODE_ENV: development
+      COTAGO_ENV: local
+      DATABASE_URL: postgresql://cotago:cotago_local@pix-db:5432/pix_simulator
+      DIRECT_URL: postgresql://cotago:cotago_local@pix-db:5432/pix_simulator
+      PIX_WEBHOOK_URL: http://api:3000/api/webhooks/pix
+    depends_on:
       pix-db:
         condition: service_healthy
   investments-db:

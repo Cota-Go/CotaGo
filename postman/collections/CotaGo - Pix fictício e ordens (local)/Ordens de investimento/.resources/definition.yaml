@@ -1,0 +1,3 @@
+$kind: collection
+description: API de investimentos. Faça antes POST /api/session com token Privy de desenvolvimento. Configure privy_access_token somente no valor local do Postman. Nenhuma cota é emitida nesta etapa.
+order: 1000

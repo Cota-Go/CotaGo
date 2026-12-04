@@ -1,0 +1,17 @@
+$kind: http-request
+description: Teste interno isolado do simulador. Este pagamento envia um webhook. Se a cobrança não corresponder a uma ordem criada pela API de investimentos, o webhook será rejeitado e permanecerá em retry. Para o fluxo integrado, use Pagar ordem fictícia na pasta Ordens de investimento. Use somente dinheiro e dados fictícios.
+url: "{{pix_base_url}}/charges/{{pix_txid}}/pay"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "payerAccountId": "investor-postman"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{pix_api_key}}"
+order: 7000

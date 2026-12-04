@@ -1,0 +1,3 @@
+$kind: collection
+description: API interna de serviço; para testes locais no computador. Configure pix_api_key apenas no valor local do Postman e nunca no aplicativo mobile. Dinheiro totalmente fictício.
+order: 2000

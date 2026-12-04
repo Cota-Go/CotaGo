@@ -13,8 +13,52 @@ model User {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
   wallets     Wallet[]
+  orders      InvestmentOrder[]
 
   @@map("users")
+}
+
+model InvestmentOrder {
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @map("user_id") @db.Uuid
+  idempotencyKey     String   @map("idempotency_key") @db.Uuid
+  quantity           Int
+  unitPriceCents     Int      @map("unit_price_cents")
+  amountCents        Int      @map("amount_cents")
+  payerAccountId     String   @map("payer_account_id")
+  recipientAccountId String   @map("recipient_account_id")
+  txid               String?  @unique
+  chargeExpiresAt    DateTime? @map("charge_expires_at")
+  paymentRequestedAt DateTime? @map("payment_requested_at")
+  status             String   @default("PENDING_PAYMENT")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+  user               User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  issuance           ShareIssuance?
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt, id])
+  @@map("investment_orders")
+}
+
+// Registro durável preparado pela confirmação do pagamento. Não representa emissão concluída.
+model ShareIssuance {
+  orderId       String   @id @map("order_id") @db.Uuid
+  paymentId     String   @unique @map("payment_id") @db.VarChar(66)
+  walletAddress String   @map("wallet_address")
+  quantity      Int
+  status        String   @default("PENDING")
+  chainId       Int?     @map("chain_id")
+  contractAddress String? @map("contract_address")
+  issuerAddress String?  @map("issuer_address")
+  transactionHash String? @unique @map("transaction_hash")
+  signedTransaction String? @map("signed_transaction")
+  confirmedBlock BigInt? @map("confirmed_block")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  order         InvestmentOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@map("share_issuances")
 }
 
 model Wallet {
