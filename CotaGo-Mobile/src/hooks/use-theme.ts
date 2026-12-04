@@ -1,14 +1,10 @@
-/**
- * Learn more about light and dark modes:
- * https://docs.expo.dev/guides/color-schemes/
- */
-
 import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
 
+/**
+ * O app usa sempre o tema claro da marca (fundo creme, detalhes marrons), mesmo com o
+ * aparelho ou o navegador no modo escuro. No iOS/Android isso também é fixado por
+ * "userInterfaceStyle": "light" no app.json. A paleta escura continua em Colors.dark.
+ */
 export function useTheme() {
-  const scheme = useColorScheme();
-  const theme = scheme === 'dark' ? 'dark' : 'light';
-
-  return Colors[theme];
+  return Colors.light;
 }

@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/logo/cotago-app-icon.png",
     "scheme": "cotagomobile",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "icon": "./assets/expo.icon"
     },
@@ -27,7 +27,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#2C2924",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
