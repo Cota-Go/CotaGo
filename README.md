@@ -4,6 +4,8 @@ O CotaGo é uma prova de conceito de investimento em cotas tokenizadas, pensada 
 
 O objetivo da demonstração é realizar essa jornada em até 60 segundos. O projeto utiliza dinheiro fictício e prevê emissão de tokens na rede de testes Base Sepolia; não envolve dinheiro real nem operações em mainnet.
 
+Para medir a demonstração, inicie o cronômetro quando a pessoa começar a autenticação no app, com a sessão encerrada. Pare quando o recibo da compra aparecer após a confirmação da emissão na rede. Grave a jornada sem cortes, informe se os serviços Render foram aquecidos antes do início e mostre as condições reais de rede. A meta de 60 segundos ainda precisa ser medida; iniciar com a sessão autenticada ou ignorar o tempo da rede não comprova essa meta.
+
 ## Jornada proposta
 
 1. Entrar no aplicativo e ter uma carteira integrada criada em segundo plano.

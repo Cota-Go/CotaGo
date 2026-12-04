@@ -84,6 +84,20 @@ test("consulta não expõe a transação assinada", async () => {
   expect(result.order.issuance).toEqual({ status: "SIGNED", chainId: 31337, transactionHash: "0xhash" });
 });
 
+test("recibo só aparece após pagamento e emissão confirmados, sem expor dados sensíveis", async () => {
+  const { service } = fixture();
+  const order = await service.create(userId, key, 2);
+  const handler = createOrdersHandler(() => ({ execute: async () => ({ user: { id: userId } }) }), () => service, "get");
+  const read = async () => (await (await handler(new Request("http://localhost", { headers: { Authorization: "Bearer token" } }), order.id)).json()).order;
+  order.issuance = { status: "CONFIRMED", chainId: 84532, transactionHash: "0xhash" };
+  expect((await read()).receipt).toBeNull();
+  order.status = "PAYMENT_CONFIRMED";
+  order.issuance.status = "SIGNED";
+  expect((await read()).receipt).toBeNull();
+  order.issuance.status = "CONFIRMED";
+  expect((await read()).receipt).toEqual({ paymentId: "test-txid", amountCents: 2000, quantity: 2, status: "CONFIRMED", chainId: 84532, transactionHash: "0xhash", simulated: true });
+});
+
 test("webhook rejeita assinatura inválida e dados divergentes; repetição é idempotente", async () => {
   const { service, repo } = fixture();
   const order = await service.create(userId, key, 1);

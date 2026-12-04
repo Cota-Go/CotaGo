@@ -439,6 +439,19 @@ components:
             status: { type: string, enum: [PENDING, PREPARING, SIGNED, CONFIRMED, FAILED] }
             chainId: { type: integer, nullable: true }
             transactionHash: { type: string, nullable: true }
+        receipt:
+          type: object
+          nullable: true
+          description: Disponível somente após confirmação do pagamento e da emissão; identificador e transação são dados de teste.
+          required: [paymentId, amountCents, quantity, status, chainId, transactionHash, simulated]
+          properties:
+            paymentId: { type: string }
+            amountCents: { type: integer }
+            quantity: { type: integer }
+            status: { type: string, enum: [CONFIRMED] }
+            chainId: { type: integer }
+            transactionHash: { type: string }
+            simulated: { type: boolean, enum: [true] }
         simulated: { type: boolean, enum: [true] }
     PaymentEvent:
       type: object

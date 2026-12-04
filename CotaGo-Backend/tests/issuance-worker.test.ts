@@ -50,6 +50,14 @@ test("confirma somente depois de observar a confirmação on-chain", async () =>
   expect(repo.finish).toHaveBeenCalledWith("order", signed.transactionHash, { kind: "confirmed", block: BigInt(42) });
   expect(chain.broadcast).not.toHaveBeenCalled();
 });
+test("transação rejeitada é registrada como falha sem retransmitir ou confirmar", async () => {
+  const item = { ...pending, ...signed, status: "SIGNED" };
+  const { worker, repo, chain } = setup({ item, claimed: false });
+  chain.observe.mockResolvedValue({ kind: "reverted" });
+  expect(await worker.runOnce()).toBe("reverted");
+  expect(repo.finish).toHaveBeenCalledWith("order", signed.transactionHash, { kind: "reverted" });
+  expect(chain.broadcast).not.toHaveBeenCalled();
+});
 test("recusa mainnet e RPC local fora do ambiente local", () => {
   const base = { rpcUrl: "https://example.invalid", privateKey: `0x${"1".repeat(64)}`, contractAddress: `0x${"2".repeat(40)}`, chainId: 1, mode: "local", confirmations: 1 };
   expect(() => new ViemIssuanceChain(base)).toThrow("Rede de emissão não permitida");

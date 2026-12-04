@@ -6,7 +6,10 @@ type Reader = { execute(token: string, resource: "user"): Promise<{ user: { id: 
 type Service = Pick<Orders, "create" | "get" | "pay">;
 function publicOrder(order: Order) {
   const issuance = order.issuance ? { status: order.issuance.status, chainId: order.issuance.chainId, transactionHash: order.issuance.transactionHash } : null;
-  return { id: order.id, quantity: order.quantity, unitPriceCents: order.unitPriceCents, amountCents: order.amountCents, status: order.status, paymentStatus: paymentStatus(order), txid: order.txid, expiresAt: order.chargeExpiresAt, issuance, simulated: true };
+  const receipt = order.status === "PAYMENT_CONFIRMED" && order.txid && issuance?.status === "CONFIRMED" && issuance.transactionHash && issuance.chainId
+    ? { paymentId: order.txid, amountCents: order.amountCents, quantity: order.quantity, status: "CONFIRMED", chainId: issuance.chainId, transactionHash: issuance.transactionHash, simulated: true }
+    : null;
+  return { id: order.id, quantity: order.quantity, unitPriceCents: order.unitPriceCents, amountCents: order.amountCents, status: order.status, paymentStatus: paymentStatus(order), txid: order.txid, expiresAt: order.chargeExpiresAt, issuance, receipt, simulated: true };
 }
 function paymentStatus(order: Order) {
   if (order.status === "PAYMENT_CONFIRMED") return "CONFIRMED";

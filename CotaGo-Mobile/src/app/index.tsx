@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { PasskeyLinkAction } from '@/components/passkey-actions';
-import { ChargeExpiredError, clearIntent, loadIntent, makeIntent, orderRequest, saveIntent, shareBalanceRequest, type InvestmentOrder, type PurchaseIntent } from '@/services/investment-orders';
+import { ChargeExpiredError, clearIntent, loadIntent, makeIntent, orderRequest, paymentHistoryRequest, saveIntent, shareBalanceRequest, type InvestmentOrder, type PaymentHistoryItem, type PurchaseIntent } from '@/services/investment-orders';
 
 const money = (cents: number) => `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`;
 const expirationDate = (value: unknown) => {
@@ -41,7 +41,29 @@ function WalletContent({ userId, getAccessToken, offerPasskey, onPasskeyLinked, 
   const [shareBalance, setShareBalance] = useState<string | null>(null);
   const [balanceLoading, setBalanceLoading] = useState(true);
   const [balanceError, setBalanceError] = useState(false);
+  const [history, setHistory] = useState<PaymentHistoryItem[] | null>(null);
+  const [historyCursor, setHistoryCursor] = useState<string | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const lock = useRef(false);
+
+  const updateHistory = useCallback(async (cursor?: string) => {
+    setHistoryLoading(true); setHistoryError(false);
+    try {
+      const accessToken = await getAccessToken();
+      if (!accessToken) throw new Error('Sessão indisponível');
+      const page = await paymentHistoryRequest(accessToken, cursor);
+      setHistory(page.items); setHistoryCursor(page.nextCursor);
+    } catch { setHistoryError(true); }
+    finally { setHistoryLoading(false); }
+  }, [getAccessToken]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => { void updateHistory(); }, 0);
+    return () => clearTimeout(timer);
+  }, [updateHistory, intent?.order?.status, intent?.order?.paymentStatus, intent?.order?.issuance?.status]);
+
 
   useEffect(() => {
     let active = true;
@@ -63,6 +85,28 @@ function WalletContent({ userId, getAccessToken, offerPasskey, onPasskeyLinked, 
     } catch { setBalanceError(true); }
     finally { setBalanceLoading(false); }
   }, [getAccessToken]);
+
+  useEffect(() => {
+    if (!intent?.order || (intent.order.paymentStatus !== 'PROCESSING' && !(intent.order.status === 'PAYMENT_CONFIRMED' && intent.order.issuance?.status !== 'CONFIRMED' && intent.order.issuance?.status !== 'FAILED'))) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        if (lock.current) return;
+        const accessToken = await getAccessToken();
+        if (!accessToken) return;
+        const order = await orderRequest(accessToken, `/api/orders/${encodeURIComponent(intent.order!.id)}`);
+        if (!active || lock.current) return;
+        const next = { ...intent, order, chargeExpired: false };
+        await saveIntent(userId, next);
+        if (active) setIntent(next);
+        if (order.issuance?.status === 'CONFIRMED') void updateBalance();
+      } catch { if (active) setMessage('Não foi possível atualizar agora. Você pode consultar novamente.'); }
+      finally { if (active) timer = setTimeout(poll, 5000); }
+    };
+    timer = setTimeout(poll, 5000);
+    return () => { active = false; clearTimeout(timer); };
+  }, [intent, userId, getAccessToken, updateBalance]);
 
   useEffect(() => {
     let active = true;
@@ -153,6 +197,19 @@ function WalletContent({ userId, getAccessToken, offerPasskey, onPasskeyLinked, 
         <Text style={styles.text}>Cotas fictícias na rede de testes.</Text>
         <Action title="Atualizar cotas" disabled={balanceLoading} secondary onPress={() => void updateBalance()} />
       </View>
+      <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.cardTitle}>Histórico de compras</Text>
+        {historyLoading && history === null ? <Text style={styles.text}>Carregando histórico...</Text> : null}
+        {historyError ? <Text accessibilityRole="alert" style={styles.text}>Não foi possível atualizar o histórico.</Text> : null}
+        {history !== null && history.length === 0 ? <Text style={styles.text}>Você ainda não tem compras nesta página.</Text> : null}
+        {history?.map(item => <View key={item.id} style={styles.summaryRow}>
+          <View><Text style={styles.text}>{expirationDate(item.createdAt) ?? 'Data indisponível'} · {item.quantity} {item.quantity === 1 ? 'cota' : 'cotas'}</Text>
+            <Text style={styles.text}>{item.paymentStatus === 'CONFIRMED' ? item.issuanceStatus === 'CONFIRMED' ? 'Compra concluída' : item.issuanceStatus === 'FAILED' ? 'Compra em análise' : 'Preparando suas cotas' : item.paymentStatus === 'PROCESSING' ? 'Pagamento em processamento' : 'Aguardando pagamento'}</Text></View>
+          <Text style={styles.amount}>{money(item.amountCents)}</Text>
+        </View>)}
+        <Action title={historyLoading ? 'Atualizando...' : 'Atualizar histórico'} disabled={historyLoading} secondary onPress={() => void updateHistory()} />
+        {historyCursor ? <Action title="Ver compras anteriores" disabled={historyLoading} secondary onPress={() => void updateHistory(historyCursor)} /> : null}
+      </View>
       {offerPasskey ? <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.cardTitle}>Quer criar uma chave de acesso?</Text>
         <Text style={styles.text}>Entre nas próximas vezes com o desbloqueio do aparelho, como digital, rosto ou PIN. Você pode continuar usando seu e-mail.</Text>
@@ -184,28 +241,31 @@ function WalletContent({ userId, getAccessToken, offerPasskey, onPasskeyLinked, 
       {!loading && order ? (
         <View style={styles.card}>
           <Text style={styles.badge}>SIMULAÇÃO • DINHEIRO FICTÍCIO</Text>
-          <Text accessibilityRole="header" style={styles.cardTitle}>{order.status === 'PAYMENT_CONFIRMED' ? 'Pagamento fictício confirmado' : intent.chargeExpired ? 'Cobrança fictícia vencida' : 'Cobrança fictícia criada'}</Text>
+          <Text accessibilityRole="header" style={styles.cardTitle}>{order.status === 'PAYMENT_CONFIRMED' ? 'Pagamento confirmado' : order.paymentStatus === 'PROCESSING' ? 'Pagamento em processamento' : intent.chargeExpired ? 'Cobrança vencida' : 'Confira sua compra'}</Text>
           <View style={styles.summaryRow}><Text style={styles.text}>Quantidade</Text><Text style={styles.amount}>{order.quantity} {order.quantity === 1 ? 'cota' : 'cotas'}</Text></View>
           <View style={styles.summaryRow}><Text style={styles.text}>Valor por cota</Text><Text style={styles.amount}>{money(order.unitPriceCents)}</Text></View>
           <View style={styles.summaryRow}><Text style={styles.text}>Valor total</Text><Text style={styles.total}>{money(order.amountCents)}</Text></View>
-          {order.txid ? <Text selectable style={styles.reference}>Referência fictícia: {order.txid}</Text> : null}
           {expiresAt ? <Text style={styles.text}>Vencimento: {expiresAt}</Text> : null}
           {order.status === 'PAYMENT_CONFIRMED' ? <>
             {confirmed ? <>
               <Text accessibilityRole="header" style={styles.cardTitle}>Compra de teste concluída</Text>
-              <Text style={styles.text}>Suas cotas fictícias foram registradas na rede de testes Base Sepolia.</Text>
+              <Text style={styles.text}>Suas cotas já estão disponíveis na carteira.</Text>
               <Text style={styles.text}>Recibo: {order.quantity} {order.quantity === 1 ? 'cota' : 'cotas'} por {money(order.amountCents)}.</Text>
-              <Text selectable style={styles.reference}>Transação na rede de testes: {issuance?.transactionHash}</Text>
+              <Action title={showDetails ? 'Ocultar detalhes' : 'Ver detalhes'} secondary onPress={() => setShowDetails(!showDetails)} />
+              {showDetails ? <><Text selectable style={styles.reference}>Pagamento de teste: {order.txid}</Text><Text selectable style={styles.reference}>Rede: Base Sepolia · Transação: {issuance?.transactionHash}</Text></> : null}
             </> : issuance?.status === 'FAILED' ? <Text style={styles.text}>O pagamento fictício foi confirmado, mas a emissão não foi concluída. A operação precisa ser analisada; consulte o status novamente mais tarde.</Text>
               : <Text style={styles.text}>Pagamento fictício confirmado. Estamos aguardando a confirmação das cotas; sua compra ainda não foi concluída.</Text>}
             <Action title={busy ? 'Consultando...' : 'Consultar status'} disabled={busy} secondary onPress={refresh} />
             {confirmed ? <Action title="Simular nova compra" disabled={busy} onPress={startOver} /> : null}
+          </> : order.paymentStatus === 'PROCESSING' ? <>
+            <ActivityIndicator /><Text style={styles.text}>Estamos processando seu pagamento. Você pode acompanhar por aqui.</Text>
+            <Action title={busy ? 'Consultando...' : 'Consultar status'} disabled={busy} secondary onPress={refresh} />
           </> : intent.chargeExpired ? <>
             <Text style={styles.text}>Esta cobrança venceu e não pode mais ser paga. Você pode iniciar uma nova compra fictícia.</Text>
             <Action title="Simular nova compra" disabled={busy} onPress={startOver} />
             <Action title="Consultar status" disabled={busy} secondary onPress={refresh} />
           </> : <>
-            <Text style={styles.text}>Esta cobrança não gera QR Code ou código Pix real. O pagamento abaixo usa apenas o saldo fictício do simulador.</Text>
+            <Text style={styles.text}>O pagamento usará apenas dinheiro fictício.</Text>
             <Action title={busy ? 'Aguarde...' : 'Simular pagamento'} disabled={busy} onPress={pay} />
             <Action title="Consultar status" disabled={busy} secondary onPress={refresh} />
           </>}

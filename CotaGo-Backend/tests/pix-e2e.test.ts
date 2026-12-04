@@ -33,6 +33,7 @@ e2e("ordem HTTP e simulador real confirmam webhook sem débito duplicado ou sald
   const history = createOrderHistoryHandler(reader, () => orders);
   const webhook = createPixWebhookHandler(() => repo, () => webhookSecret);
   let received: { body: string; signature: string } | undefined;
+  let captured: { body: string; signature: string } | undefined;
   let targetOrderId: string | undefined;
   let releaseWebhook!: () => void;
   const webhookGate = new Promise<void>(resolve => { releaseWebhook = resolve; });
@@ -44,7 +45,10 @@ e2e("ordem HTTP e simulador real confirmam webhook sem débito duplicado ou sald
     let response: Response;
     const match = /^\/api\/orders\/([^/]+)(\/pay)?$/.exec(req.url ?? "");
     if (req.url === "/api/webhooks/pix") {
-      if (targetOrderId && JSON.parse(body).externalId === targetOrderId) await webhookGate;
+      if (targetOrderId && JSON.parse(body).externalId === targetOrderId && !headers.has("x-test-replay")) {
+        captured = { body, signature: headers.get("x-pix-signature") ?? "" };
+        await webhookGate;
+      }
       response = await webhook(request);
       if (response.status === 200 && targetOrderId && JSON.parse(body).externalId === targetOrderId) received = { body, signature: headers.get("x-pix-signature") ?? "" };
     }
@@ -78,10 +82,21 @@ e2e("ordem HTTP e simulador real confirmam webhook sem débito duplicado ou sald
     const otherHistory = await (await fetch(`${base}/api/orders`, { headers: { Authorization: "Bearer other-test-token" } })).json() as { items: unknown[] };
     expect(otherHistory.items).toHaveLength(0);
     expect((await fetch(`${base}/api/orders/${order.id}/pay`, { method: "POST", headers: auth })).status).toBe(200);
+    const captureDeadline = Date.now() + 15000;
+    while (!captured && Date.now() < captureDeadline) await new Promise(resolve => setTimeout(resolve, 100));
+    expect(captured).toBeDefined();
+    const initialReplay = () => fetch(`${base}/api/webhooks/pix`, { method: "POST", headers: { "content-type": "application/json", "x-pix-signature": captured!.signature, "x-test-replay": "1" }, body: captured!.body });
+    expect((await Promise.all([initialReplay(), initialReplay()])).map(response => response.status)).toEqual([200, 200]);
+    expect(await prisma.shareIssuance.count({ where: { orderId: order.id } })).toBe(1);
     releaseWebhook();
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline && (!received || (await prisma.investmentOrder.findUniqueOrThrow({ where: { id: order.id } })).status !== "PAYMENT_CONFIRMED")) await new Promise(resolve => setTimeout(resolve, 250));
     expect((await prisma.investmentOrder.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("PAYMENT_CONFIRMED");
+    // Reinicia o servidor HTTP e repete o evento sobre o mesmo banco durável.
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(3100, "127.0.0.1", resolve); });
+    expect((await initialReplay()).status).toBe(200);
+    expect(await prisma.shareIssuance.count({ where: { orderId: order.id } })).toBe(1);
     const confirmed = await (await fetch(`${base}/api/orders/${order.id}`, { headers: auth })).json() as { order: { paymentStatus: string } };
     expect(confirmed.order.paymentStatus).toBe("CONFIRMED");
     expect((await account(investorId)).balanceCents).toBe(before.balanceCents - 1000);

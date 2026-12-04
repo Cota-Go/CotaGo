@@ -7,6 +7,7 @@ export type InvestmentOrder = {
   unitPriceCents: number;
   amountCents: number;
   status: 'PENDING_PAYMENT' | 'PAYMENT_CONFIRMED';
+  paymentStatus?: 'AWAITING_PAYMENT' | 'PROCESSING' | 'CONFIRMED';
   txid: string | null;
   expiresAt?: string | null;
   issuance?: {
@@ -16,6 +17,22 @@ export type InvestmentOrder = {
   } | null;
   simulated: true;
 };
+
+export type PaymentHistoryItem = { id: string; createdAt: string; quantity: number; amountCents: number; paymentStatus: 'AWAITING_PAYMENT' | 'PROCESSING' | 'CONFIRMED'; issuanceStatus: string | null };
+export async function paymentHistoryRequest(token: string, cursor?: string): Promise<{ items: PaymentHistoryItem[]; nextCursor: string | null }> {
+  if (!apiUrl) throw new Error('Não foi possível consultar o histórico.');
+  const url = new URL(apiUrl);
+  if (url.protocol !== 'https:' && !(__DEV__ && url.protocol === 'http:')) throw new Error('Endereço da API inválido.');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(`${apiUrl}/api/orders?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal });
+    if (!response.ok) throw new Error('Não foi possível consultar o histórico.');
+    const data: unknown = await response.json();
+    if (!data || typeof data !== 'object' || !('items' in data) || !Array.isArray(data.items) || !('nextCursor' in data) || (data.nextCursor !== null && typeof data.nextCursor !== 'string') || !data.items.every(item => item && typeof item.id === 'string' && typeof item.createdAt === 'string' && typeof item.amountCents === 'number' && typeof item.quantity === 'number' && ['AWAITING_PAYMENT', 'PROCESSING', 'CONFIRMED'].includes(item.paymentStatus))) throw new Error('Não foi possível validar o histórico.');
+    return data as { items: PaymentHistoryItem[]; nextCursor: string | null };
+  } finally { clearTimeout(timeout); }
+}
 
 export type PurchaseIntent = { key: string; quantity: number; order?: InvestmentOrder; chargeExpired?: boolean };
 
