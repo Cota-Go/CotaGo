@@ -1,13 +1,12 @@
 import { usePrivy } from '@privy-io/expo';
 import { useLinkWithPasskey, useLoginWithPasskey } from '@privy-io/expo/passkey';
+import { KeyRound } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/button';
 import { StatusMessage } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
-
-const passkeySymbol = { ios: 'faceid', android: 'fingerprint', web: 'fingerprint' } as const;
 
 type ActionProps = { disabled?: boolean };
 type LinkActionProps = ActionProps & { onLinked?: (userId: string) => void; hasPasskey?: boolean };
@@ -78,9 +77,9 @@ function PasskeyAuthContent({ relyingParty, disabled }: ActionProps & { relyingP
 
   return (
     <View style={styles.group}>
-      <Button variant="secondary" symbol={passkeySymbol} title="Entrar com chave de acesso" loadingTitle="Aguarde..." loading={busy} disabled={disabled || !!user} onPress={() => void submit()} />
-      <Text variant="footnote" align="center">Já criou uma chave nesta conta? Use o desbloqueio do aparelho para entrar.</Text>
-      {error ? <StatusMessage tone="danger" role="alert">{error}</StatusMessage> : null}
+      <Button variant="secondary" icon={KeyRound} title="Entrar com chave de acesso" loadingTitle="Aguarde..." loading={busy} disabled={disabled || !!user} onPress={() => void submit()} />
+      <Text variant="caption" align="center">Já criou uma chave nesta conta? Use o desbloqueio do aparelho para entrar.</Text>
+      {error ? <StatusMessage tone="negative" role="alert">{error}</StatusMessage> : null}
     </View>
   );
 }
@@ -88,7 +87,7 @@ function PasskeyAuthContent({ relyingParty, disabled }: ActionProps & { relyingP
 export function PasskeyLinkAction({ disabled, onLinked, hasPasskey }: LinkActionProps) {
   const relyingParty = configuredRelyingParty();
   if (!relyingParty || process.env.EXPO_OS === 'web') {
-    return <Text variant="callout" color="textSecondary">A chave de acesso está indisponível neste ambiente. Continue usando seu e-mail.</Text>;
+    return <Text variant="callout" color="inkMuted">A chave de acesso está indisponível neste ambiente. Continue usando seu e-mail.</Text>;
   }
   return <PasskeyLinkContent relyingParty={relyingParty} disabled={disabled} onLinked={onLinked} hasPasskey={hasPasskey} />;
 }
@@ -124,8 +123,8 @@ function PasskeyLinkContent({ relyingParty, disabled, onLinked, hasPasskey }: Li
   if (!user) return null;
   return (
     <View style={styles.group}>
-      <Button variant={hasPasskey ? 'secondary' : 'primary'} symbol={passkeySymbol} title={hasPasskey ? 'Adicionar outra chave' : 'Criar chave de acesso'} loadingTitle="Aguarde..." loading={busy} disabled={disabled} onPress={() => void submit()} />
-      {message ? <StatusMessage tone={error ? 'danger' : 'success'} role={error ? 'alert' : 'text'}>{message}</StatusMessage> : null}
+      <Button variant={hasPasskey ? 'secondary' : 'primary'} icon={KeyRound} title={hasPasskey ? 'Adicionar outra chave' : 'Criar chave de acesso'} loadingTitle="Aguarde..." loading={busy} disabled={disabled} onPress={() => void submit()} />
+      {message ? <StatusMessage tone={error ? 'negative' : 'positive'} role={error ? 'alert' : 'text'}>{message}</StatusMessage> : null}
     </View>
   );
 }

@@ -1,4 +1,5 @@
 import { useLinkWithOAuth, useLoginWithOAuth, usePrivy } from '@privy-io/expo';
+import { CircleUserRound } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -9,11 +10,6 @@ export type AuthMode = 'auth' | 'link';
 export type SocialProvider = 'google' | 'apple' | 'twitter';
 
 const providerNames: Record<SocialProvider, string> = { google: 'Google', apple: 'Apple', twitter: 'X' };
-const providerSymbols = {
-  google: { ios: 'g.circle.fill', android: 'account_circle', web: 'account_circle' },
-  apple: { ios: 'apple.logo', android: 'account_circle', web: 'account_circle' },
-  twitter: { ios: 'xmark', android: 'account_circle', web: 'account_circle' },
-} as const;
 
 export function SocialAuth({ providers, mode }: { providers: SocialProvider[]; mode: AuthMode }) {
   const { login } = useLoginWithOAuth();
@@ -49,14 +45,14 @@ export function SocialAuth({ providers, mode }: { providers: SocialProvider[]; m
         <Button
           key={provider}
           variant="secondary"
-          symbol={providerSymbols[provider]}
+          icon={CircleUserRound}
           title={`${verb} ${providerNames[provider]}`}
           loading={busy}
           disabled={busy}
           onPress={() => void start(provider)}
         />
       ))}
-      {message ? <StatusMessage tone={linked ? 'success' : 'danger'} role="alert">{message}</StatusMessage> : null}
+      {message ? <StatusMessage tone={linked ? 'positive' : 'negative'} role="alert">{message}</StatusMessage> : null}
     </View>
   );
 }

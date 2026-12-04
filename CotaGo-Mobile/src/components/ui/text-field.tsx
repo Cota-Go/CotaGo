@@ -5,53 +5,37 @@ import { Text } from '@/components/ui/text';
 import { HitTarget, Radius, Typography } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-type TextFieldProps = TextInputProps & {
-  label: string;
-  hint?: string;
-};
+type TextFieldProps = TextInputProps & { label: string; hint?: string };
 
-/** Campo no estilo iOS: rótulo acima, preenchimento claro, cantos de 14 pt e foco na cor de destaque. */
+/** Campo com rótulo visível acima (nunca só placeholder), 56 px de altura e foco em --ink. */
 export function TextField({ label, hint, editable = true, style, onFocus, onBlur, ...rest }: TextFieldProps) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
-
   return (
     <View style={styles.wrapper}>
-      <Text variant="subheadline" emphasized color="textSecondary">{label}</Text>
+      <Text variant="labelStrong">{label}</Text>
       <TextInput
         accessibilityLabel={label}
         accessibilityHint={hint}
         editable={editable}
-        placeholderTextColor={theme.textTertiary}
-        selectionColor={theme.tint}
-        cursorColor={theme.tint}
+        placeholderTextColor={theme.inkMuted}
+        selectionColor={theme.terracottaStrong}
+        cursorColor={theme.ink}
         onFocus={(event) => { setFocused(true); onFocus?.(event); }}
         onBlur={(event) => { setFocused(false); onBlur?.(event); }}
         style={[
           styles.input,
-          {
-            color: editable ? theme.text : theme.textSecondary,
-            backgroundColor: editable ? theme.background : theme.backgroundElement,
-            borderColor: focused ? theme.tint : 'transparent',
-            borderWidth: focused ? 2 : 1,
-            paddingHorizontal: focused ? 15 : 16,
-          },
+          { color: theme.ink, backgroundColor: editable ? theme.surface : theme.surfaceWarm, borderColor: focused ? theme.ink : theme.sand },
           style,
         ]}
         {...rest}
       />
-      {hint ? <Text variant="footnote">{hint}</Text> : null}
+      {hint ? <Text variant="caption">{hint}</Text> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrapper: { gap: 8 },
-  input: {
-    ...Typography.body,
-    fontSize: 18,
-    minHeight: HitTarget.large,
-    borderRadius: Radius.field,
-    borderCurve: 'continuous',
-  },
+  input: { ...Typography.body, minHeight: HitTarget.large, paddingHorizontal: 16, borderRadius: Radius.field, borderWidth: 1.5 },
 });

@@ -1,160 +1,98 @@
-import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { Info, Lock, type LucideIcon, CircleAlert, CircleCheck } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { StyleSheet, View, type ViewProps } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewProps } from 'react-native';
 
-import { gradient } from '@/components/ui/gradient';
 import { Text } from '@/components/ui/text';
-import { Radius, Shadows, Spacing, type ThemeColor } from '@/constants/theme';
+import { HitTarget, Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-/**
- * Cartão da camada de conteúdo (lista agrupada "inset" do iOS).
- * Pela HIG, o conteúdo usa superfícies sólidas; o Liquid Glass fica só nos controles flutuantes.
- */
-export function Card({ style, ...rest }: ViewProps) {
+/** Cartão branco, cantos de 24, sombra quente e suave. warm: cartão secundário (--surface-warm). */
+export function Card({ style, warm, ...rest }: ViewProps & { warm?: boolean }) {
   const theme = useTheme();
-  return (
-    <View
-      style={[styles.card, { backgroundColor: theme.surface }, style]}
-      {...rest}
-    />
-  );
+  return <View style={[styles.card, { backgroundColor: warm ? theme.surfaceWarm : theme.surface }, !warm && styles.shadow, style]} {...rest} />;
 }
 
-type CardHeaderProps = {
-  title: string;
-  description?: ReactNode;
-  symbol?: SymbolViewProps['name'];
-};
-
-/**
- * Cartão escuro de destaque, no estilo do Apple Card: gradiente grafite → café com brilho bronze.
- * Use no máximo um por tela, para o número mais importante (saldo, boas-vindas).
- */
-export function FeatureCard({ style, children, ...rest }: ViewProps) {
-  const theme = useTheme();
-  return (
-    <View style={[styles.card, styles.feature, gradient(theme.featureBackground, '#1F1B17'), style]} {...rest}>
-      <View pointerEvents="none" style={[styles.ring, styles.ringLarge, { borderColor: theme.featureChip }]} />
-      <View pointerEvents="none" style={[styles.ring, styles.ringSmall, { borderColor: theme.featureChip }]} />
-      {children}
-    </View>
-  );
-}
-
-type ChipProps = { children: string; symbol?: SymbolViewProps['name']; tone?: 'accent' | 'success' | 'warning' | 'danger' | 'feature' };
-
-/** Selo curto (até 3 palavras) com ícone opcional. */
-export function Chip({ children, symbol, tone = 'accent' }: ChipProps) {
-  const theme = useTheme();
-  const [fg, bg] = {
-    accent: [theme.tint, theme.accentSurface],
-    success: [theme.success, theme.successSurface],
-    warning: [theme.warning, theme.warningSurface],
-    danger: [theme.danger, theme.dangerSurface],
-    feature: [theme.featureAccent, theme.featureChip],
-  }[tone];
-  return (
-    <View style={[styles.chip, { backgroundColor: bg }]}>
-      {symbol ? <SymbolView name={symbol} size={12} tintColor={fg} weight="semibold" /> : null}
-      <Text variant="caption" emphasized style={[styles.chipText, { color: fg }]}>{children.toUpperCase()}</Text>
-    </View>
-  );
-}
-
-/** Cabeçalho do cartão: ícone SF Symbol em quadrado arredondado bronze + título + descrição. */
-export function CardHeader({ title, description, symbol }: CardHeaderProps) {
-  return (
-    <View style={styles.header}>
-      {symbol ? <IconTile symbol={symbol} /> : null}
-      <Text variant="title3" accessibilityRole="header">{title}</Text>
-      {description ? <Text color="textSecondary">{description}</Text> : null}
-    </View>
-  );
-}
-
-export function IconTile({ symbol, size = 40 }: { symbol: SymbolViewProps['name']; size?: number }) {
+/** Tile de ícone 44 px, cantos de 14. dark: fundo --ink; padrão: fundo --terracotta. Ícone creme. */
+export function IconTile({ icon: Icon, dark = false, size = 44 }: { icon: LucideIcon; dark?: boolean; size?: number }) {
   const theme = useTheme();
   return (
     <View
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
-      style={[styles.iconTile, { width: size, height: size }, gradient(theme.accentGradient, theme.tint)]}>
-      <SymbolView name={symbol} size={size * 0.5} tintColor="#FFFFFF" weight="semibold" />
+      style={[styles.tile, { width: size, height: size, backgroundColor: dark ? theme.ink : theme.terracotta }]}>
+      <Icon size={22} color={dark ? theme.onInk : theme.ink} strokeWidth={2} />
     </View>
   );
 }
 
-/** Cabeçalho de seção em caixa alta discreta, como nas listas agrupadas do Ajustes. */
-export function SectionHeader({ children }: { children: string }) {
+/** Título de seção (Exo 2, 20) + ação opcional à direita, sempre com texto. */
+export function SectionHeader({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
+  const theme = useTheme();
   return (
-    <Text variant="footnote" style={styles.sectionHeader} accessibilityRole="header">
-      {children.toUpperCase()}
-    </Text>
+    <View style={styles.sectionHeader}>
+      <Text variant="section" accessibilityRole="header" style={styles.shrink}>{title}</Text>
+      {action && onAction ? (
+        <Pressable accessibilityRole="link" onPress={onAction} hitSlop={8} style={({ pressed }) => [styles.sectionAction, pressed && { opacity: 0.6 }]}>
+          <Text variant="labelStrong" style={{ color: theme.terracottaStrong }}>{action}</Text>
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
-type StatusPillProps = {
-  tone?: 'success' | 'danger' | 'neutral';
-  symbol?: SymbolViewProps['name'];
-  children: string;
-  role?: 'alert' | 'text';
-};
+type BadgeTone = 'positive' | 'negative' | 'info' | 'neutral' | 'accent';
 
-const toneColors: Record<NonNullable<StatusPillProps['tone']>, [ThemeColor, ThemeColor]> = {
-  success: ['success', 'successSurface'],
-  danger: ['danger', 'dangerSurface'],
-  neutral: ['text', 'backgroundElement'],
-};
-
-/** Mensagem de estado sempre com ícone + texto (não só cor), como pede o guia da marca. */
-export function StatusMessage({ tone = 'neutral', symbol, children, role = 'text' }: StatusPillProps) {
+/** Selo em pílula. A informação nunca vem só da cor: o texto diz o estado. */
+export function Badge({ children, tone = 'neutral', icon: Icon }: { children: string; tone?: BadgeTone; icon?: LucideIcon }) {
   const theme = useTheme();
-  const [fg, bg] = toneColors[tone];
-  const icon = symbol ?? (tone === 'success'
-    ? { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }
-    : tone === 'danger'
-      ? { ios: 'exclamationmark.circle.fill', android: 'error', web: 'error' }
-      : { ios: 'info.circle.fill', android: 'info', web: 'info' });
+  const [fg, bg] = {
+    positive: [theme.positive, theme.positiveSurface],
+    negative: [theme.negative, theme.negativeSurface],
+    info: [theme.info, theme.infoSurface],
+    neutral: [theme.inkMuted, theme.surfaceWarm],
+    accent: [theme.terracottaDeep, theme.sand],
+  }[tone];
   return (
-    <View accessibilityRole={role} style={[styles.status, { backgroundColor: theme[bg] }]}>
-      <SymbolView name={icon as SymbolViewProps['name']} size={20} tintColor={theme[fg]} />
-      <Text variant="callout" style={[styles.statusText, { color: theme[fg] }]}>{children}</Text>
+    <View style={[styles.badge, { backgroundColor: bg }]}>
+      {Icon ? <Icon size={16} color={fg} strokeWidth={2} /> : null}
+      <Text variant="caption" style={{ color: fg }}>{children}</Text>
+    </View>
+  );
+}
+
+/** Selo de segurança do fluxo de pagamento. */
+export function SecurityBadge({ children = 'Pagamento protegido' }: { children?: string }) {
+  return <Badge tone="info" icon={Lock}>{children}</Badge>;
+}
+
+/** Mensagem de estado com ícone + texto. */
+export function StatusMessage({ tone = 'neutral', children, role = 'text', action }: { tone?: 'positive' | 'negative' | 'info' | 'neutral'; children: ReactNode; role?: 'alert' | 'text'; action?: ReactNode }) {
+  const theme = useTheme();
+  const [fg, bg, Icon] = {
+    positive: [theme.positive, theme.positiveSurface, CircleCheck],
+    negative: [theme.negative, theme.negativeSurface, CircleAlert],
+    info: [theme.info, theme.infoSurface, Info],
+    neutral: [theme.ink, theme.surfaceWarm, Info],
+  }[tone] as [string, string, LucideIcon];
+  return (
+    <View accessibilityRole={role} style={[styles.status, { backgroundColor: bg }]}>
+      <Icon size={22} color={fg} strokeWidth={2} />
+      <View style={styles.statusBody}>
+        <Text variant="callout" style={{ color: fg }}>{children}</Text>
+        {action}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    gap: Spacing.three,
-    padding: 20,
-    borderRadius: Radius.card,
-    borderCurve: 'continuous',
-    boxShadow: Shadows.card,
-  },
-  feature: { overflow: 'hidden', padding: 24, boxShadow: Shadows.feature },
-  ring: { position: 'absolute', borderWidth: 1, borderRadius: Radius.capsule },
-  ringLarge: { width: 320, height: 320, top: -170, right: -120 },
-  ringSmall: { width: 200, height: 200, top: -110, right: -60 },
-  chip: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: Radius.capsule },
-  chipText: { letterSpacing: 0.8, fontSize: 11, lineHeight: 14 },
-  header: { gap: 10 },
-  iconTile: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: Radius.icon,
-    borderCurve: 'continuous',
-    marginBottom: 4,
-  },
-  sectionHeader: { paddingHorizontal: 20, marginBottom: -8 },
-  status: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: Radius.field,
-    borderCurve: 'continuous',
-  },
-  statusText: { flex: 1 },
+  card: { gap: Spacing.three, padding: 22, borderRadius: Radius.card, borderCurve: 'continuous' },
+  shadow: { boxShadow: Shadows.card },
+  tile: { alignItems: 'center', justifyContent: 'center', borderRadius: Radius.tile, borderCurve: 'continuous' },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  sectionAction: { minHeight: HitTarget.minimum, justifyContent: 'center', paddingHorizontal: 4 },
+  shrink: { flexShrink: 1 },
+  badge: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.pill },
+  status: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16, borderRadius: Radius.field },
+  statusBody: { flex: 1, gap: 8 },
 });

@@ -1,17 +1,18 @@
 import { useLoginWithEmail, usePrivy } from '@privy-io/expo';
+import { Lock, Mail } from 'lucide-react-native';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { SymbolView } from 'expo-symbols';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
+
 import { SocialAuth } from '@/components/auth/alternate-auth';
 import { socialProviders } from '@/components/auth/auth-config';
+import { Logo, LogoMark } from '@/components/brand/logo';
 import { PasskeyAuthActions } from '@/components/passkey-actions';
 import { Button } from '@/components/ui/button';
-import { Card, Chip, FeatureCard, StatusMessage } from '@/components/ui/card';
-import { gradient } from '@/components/ui/gradient';
+import { StatusMessage } from '@/components/ui/card';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
-import { Radius, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
@@ -137,51 +138,52 @@ function AuthGateContent({ children }: { children: ReactNode }) {
     finally { setBusy(false); }
   }
 
-  // Ações principais flutuam em Liquid Glass no rodapé, ao alcance do polegar.
-  const actions = !user ? (
-    codeSent ? <>
-      <Button material="glass" title="Entrar" loadingTitle="Entrando…" loading={busy} disabled={!code.trim()} onPress={() => void submitCode()} />
-      <Button material="glass" variant="secondary" title="Trocar e-mail" disabled={busy} onPress={() => { setCodeSent(false); setCode(''); setMessage(''); }} />
-    </> : (
-      <Button material="glass" title="Enviar código" loadingTitle="Enviando código…" loading={busy} disabled={!email.trim()} onPress={() => void submitEmail()} />
-    )
-  ) : <>
-    <Button material="glass" title="Tentar novamente" loadingTitle="Conectando…" loading={busy} onPress={() => void sync()} />
-    <Button material="glass" variant="secondary" title="Sair" onPress={() => { setSyncedUserId(null); void logout(); }} />
-  </>;
+  const intro = user
+    ? (message ? 'Não foi possível preparar sua conta de investimentos.' : 'Estamos preparando sua conta de investimentos.')
+    : 'Entre ou crie sua conta. Você vai receber um código no seu e-mail para confirmar o acesso.';
 
   return (
-    <Screen hero actions={actions}>
-      <FeatureCard style={styles.intro}>
-        <View style={styles.brandRow}>
-          <View style={[styles.logo, gradient(theme.accentGradient, theme.tint)]}>
-            <SymbolView name={{ ios: 'chart.line.uptrend.xyaxis', android: 'trending_up', web: 'trending_up' }} size={20} tintColor="#FFFFFF" weight="bold" />
+    <Screen
+      header={
+        <View style={styles.header}>
+          <Logo size={44} />
+          <View style={styles.headerText}>
+            <Text variant="title" accessibilityRole="header">Bem-vindo à CotaGo</Text>
+            <Text color="inkMuted">{intro}</Text>
           </View>
-          <Text variant="headline" style={{ color: theme.featureText }}>CotaGo</Text>
-          <View style={styles.brandSpacer} />
-          <Chip tone="feature">Demo</Chip>
         </View>
-        <Text variant="largeTitle" accessibilityRole="header" style={{ color: theme.featureText }}>Bem-vindo ao CotaGo</Text>
-        <Text style={{ color: theme.featureTextSecondary }}>{user ? (message ? 'Não foi possível preparar sua conta de investimentos.' : 'Estamos preparando sua conta de investimentos.') : 'Entre ou crie sua conta. Você receberá um código para confirmar seu acesso.'}</Text>
-      </FeatureCard>
-
-      {user && busy && syncStage ? <StatusMessage>{syncStage === 'session' ? 'Verificando sua sessão...' : 'Conectando à sua conta. Isso pode levar alguns instantes...'}</StatusMessage> : null}
-      {privyError ? <StatusMessage tone="danger" role="alert">Não foi possível conectar. Verifique sua internet e tente novamente.</StatusMessage> : null}
-      {message ? <StatusMessage tone="danger" role="alert">{message}</StatusMessage> : null}
+      }>
+      {user && busy && syncStage ? <StatusMessage tone="info">{syncStage === 'session' ? 'Verificando sua sessão...' : 'Conectando à sua conta. Isso pode levar alguns instantes...'}</StatusMessage> : null}
+      {privyError ? <StatusMessage tone="negative" role="alert">Não foi possível conectar. Verifique sua internet e tente novamente.</StatusMessage> : null}
+      {message ? <StatusMessage tone="negative" role="alert">{message}</StatusMessage> : null}
 
       {!user ? <>
-        <Card>
-          <TextField label="E-mail" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" editable={!busy && !codeSent} />
-          {codeSent ? (
+        <View style={styles.block}>
+          <TextField label="Seu e-mail" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" editable={!busy && !codeSent} />
+          {codeSent ? <>
+            <Text variant="callout" color="inkMuted">{`Enviamos um código para ${email.trim()}. Ele chega em alguns instantes.`}</Text>
             <TextField label="Código recebido por e-mail" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" editable={!busy} autoFocus />
-          ) : null}
-        </Card>
+            <Button title="Entrar" loadingTitle="Entrando..." loading={busy} disabled={!code.trim()} onPress={() => void submitCode()} />
+            <Button variant="link" title="Usar outro e-mail" disabled={busy} onPress={() => { setCodeSent(false); setCode(''); setMessage(''); }} />
+          </> : (
+            <Button icon={Mail} title="Receber código por e-mail" loadingTitle="Enviando código..." loading={busy} disabled={!email.trim()} onPress={() => void submitEmail()} />
+          )}
+        </View>
         <PasskeyAuthActions disabled={busy} />
         <SocialAuth providers={socialProviders} mode="auth" />
-        {socialProviders.length > 0 ? <Text variant="footnote">Já possui uma conta? Entre pelo método usado antes e vincule os outros métodos nela.</Text> : null}
-      </> : null}
+        {socialProviders.length > 0 ? <Text variant="caption">Já possui uma conta? Entre pelo método usado antes e vincule os outros métodos nela.</Text> : null}
+        <View style={[styles.trust, { borderTopColor: theme.sand }]}>
+          <Lock size={18} color={theme.inkMuted} strokeWidth={2} />
+          <Text variant="caption" style={styles.trustText}>Seu acesso é protegido. A CotaGo nunca pede sua senha ou código por telefone ou WhatsApp.</Text>
+        </View>
+      </> : (
+        <View style={styles.block}>
+          <Button title="Tentar novamente" loadingTitle="Conectando..." loading={busy} onPress={() => void sync()} />
+          <Button variant="secondary" title="Sair" onPress={() => { setSyncedUserId(null); void logout(); }} />
+        </View>
+      )}
 
-      <Text variant="footnote" align="center" style={styles.signature}>Um projeto Hacklab Glina</Text>
+      <Text variant="caption" align="center" style={styles.signature}>Um projeto Hacklab Glina</Text>
     </Screen>
   );
 }
@@ -189,18 +191,20 @@ function AuthGateContent({ children }: { children: ReactNode }) {
 function LoadingScreen() {
   const theme = useTheme();
   return (
-    <View style={[styles.loading, { backgroundColor: theme.background }]}>
-      <ActivityIndicator color={theme.tint} size="large" />
-      <Text color="textSecondary">Preparando sua conta...</Text>
+    <View style={[styles.loading, { backgroundColor: theme.bg }]}>
+      <LogoMark size={56} />
+      <ActivityIndicator color={theme.terracottaStrong} size="large" />
+      <Text color="inkMuted">Preparando sua conta...</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  intro: { gap: 14, marginTop: Spacing.four },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: Spacing.three },
-  brandSpacer: { flex: 1 },
-  logo: { width: 36, height: 36, borderRadius: Radius.small, alignItems: 'center', justifyContent: 'center' },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.three },
-  signature: { marginTop: 'auto', paddingTop: Spacing.four },
+  header: { gap: 28, paddingTop: Spacing.three },
+  headerText: { gap: 8 },
+  block: { gap: 16 },
+  trust: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingTop: Spacing.three, borderTopWidth: StyleSheet.hairlineWidth },
+  trustText: { flex: 1 },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.four },
+  signature: { marginTop: 'auto' },
 });
