@@ -7,9 +7,9 @@ type Service = Pick<Orders, "create" | "get" | "pay">;
 function publicOrder(order: Order) {
   const issuance = order.issuance ? { status: order.issuance.status, chainId: order.issuance.chainId, transactionHash: order.issuance.transactionHash } : null;
   const receipt = order.status === "PAYMENT_CONFIRMED" && order.txid && issuance?.status === "CONFIRMED" && issuance.transactionHash && issuance.chainId
-    ? { paymentId: order.txid, amountCents: order.amountCents, quantity: order.quantity, status: "CONFIRMED", chainId: issuance.chainId, transactionHash: issuance.transactionHash, simulated: true }
+    ? { paymentId: order.txid, investmentId: order.investmentId ?? 'cotago-legacy', investmentName: order.investmentName ?? 'Fundo CotaGo', amountCents: order.amountCents, quantity: order.quantity, status: "CONFIRMED", chainId: issuance.chainId, transactionHash: issuance.transactionHash, simulated: true }
     : null;
-  return { id: order.id, quantity: order.quantity, unitPriceCents: order.unitPriceCents, amountCents: order.amountCents, status: order.status, paymentStatus: paymentStatus(order), txid: order.txid, expiresAt: order.chargeExpiresAt, issuance, receipt, simulated: true };
+  return { id: order.id, investmentId: order.investmentId ?? 'cotago-legacy', investmentName: order.investmentName ?? 'Fundo CotaGo', quantity: order.quantity, unitPriceCents: order.unitPriceCents, amountCents: order.amountCents, status: order.status, paymentStatus: paymentStatus(order), txid: order.txid, expiresAt: order.chargeExpiresAt, issuance, receipt, simulated: true };
 }
 function paymentStatus(order: Order) {
   if (order.status === "PAYMENT_CONFIRMED") return "CONFIRMED";
@@ -32,7 +32,7 @@ export function createOrderHistoryHandler(getReader: () => Reader, getOrders: ()
       const identity = await getReader().execute(token[1], "user");
       if (!identity) return Response.json({ error: "Usuário não encontrado." }, { status: 404, headers });
       const { items, nextCursor } = await getOrders().list(identity.user.id, Number(rawLimit), before);
-      return Response.json({ items: items.map(order => ({ id: order.id, createdAt: order.createdAt, quantity: order.quantity, amountCents: order.amountCents, paymentStatus: paymentStatus(order), issuanceStatus: order.issuance?.status ?? null })), nextCursor }, { headers });
+      return Response.json({ items: items.map(order => ({ id: order.id, investmentId: order.investmentId ?? 'cotago-legacy', investmentName: order.investmentName ?? 'Fundo CotaGo', createdAt: order.createdAt, quantity: order.quantity, amountCents: order.amountCents, paymentStatus: paymentStatus(order), issuanceStatus: order.issuance?.status ?? null })), nextCursor }, { headers });
     } catch (error) {
       if (error instanceof InvalidSessionError) return Response.json({ error: "Sessão inválida ou expirada." }, { status: 401, headers });
       if (error instanceof WalletNotReadyError) return Response.json({ error: "Carteira ainda não está pronta." }, { status: 409, headers });
@@ -47,19 +47,23 @@ export function createOrdersHandler(getReader: () => Reader, getOrders: () => Se
     const token = /^Bearer ([^\s]+)$/i.exec(request.headers.get("authorization") ?? "");
     if (!token) return Response.json({ error: "Autenticação necessária." }, { status: 401, headers });
     if (action !== "create" && (!id || !uuid.test(id))) return Response.json({ error: "Ordem inválida." }, { status: 400, headers });
-    let key = ""; let quantity = 0;
+    let key = ""; let quantity = 0; let investmentId = 'cotago-legacy';
     if (action === "create") {
       key = request.headers.get("idempotency-key") ?? "";
       if (!uuid.test(key)) return Response.json({ error: "Informe Idempotency-Key como UUID." }, { status: 400, headers });
       const data: unknown = await request.json().catch(() => null);
       if (!data || typeof data !== "object" || !("quantity" in data) || typeof data.quantity !== "number" || !Number.isInteger(data.quantity) || data.quantity < 1 || data.quantity > 10000) return Response.json({ error: "Informe uma quantidade inteira entre 1 e 10000." }, { status: 400, headers });
       quantity = data.quantity;
+      if ('investmentId' in data) {
+        if (typeof data.investmentId !== 'string' || !/^[a-z0-9-]{1,64}$/.test(data.investmentId)) return Response.json({ error: 'Investimento inválido.' }, { status: 400, headers });
+        investmentId = data.investmentId;
+      }
     }
     try {
       const identity = await getReader().execute(token[1], "user");
       if (!identity) return Response.json({ error: "Usuário não encontrado." }, { status: 404, headers });
       const service = getOrders();
-      const order = action === "create" ? await service.create(identity.user.id, key, quantity) : action === "pay" ? await service.pay(identity.user.id, id!) : await service.get(identity.user.id, id!);
+      const order = action === "create" ? await service.create(identity.user.id, key, quantity, investmentId) : action === "pay" ? await service.pay(identity.user.id, id!) : await service.get(identity.user.id, id!);
       return Response.json({ order: publicOrder(order) }, { status: action === "create" ? 201 : 200, headers });
     } catch (error) {
       if (error instanceof InvalidSessionError) return Response.json({ error: "Sessão inválida ou expirada." }, { status: 401, headers });

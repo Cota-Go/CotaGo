@@ -18,9 +18,26 @@ model User {
   @@map("users")
 }
 
+model Investment {
+  id              String            @id
+  name            String
+  description     String
+  unitPriceCents  Int               @map("unit_price_cents")
+  riskLevel       String            @map("risk_level")
+  illustrativeHistory Json          @map("illustrative_history")
+  contractAddress String?           @unique @map("contract_address")
+  active          Boolean           @default(false)
+  orders          InvestmentOrder[]
+
+  @@map("investments")
+}
+
 model InvestmentOrder {
   id                 String   @id @default(uuid()) @db.Uuid
   userId             String   @map("user_id") @db.Uuid
+  investmentId       String   @default("cotago-legacy") @map("investment_id")
+  investmentName     String   @default("Fundo CotaGo") @map("investment_name")
+  investmentContractAddress String? @map("investment_contract_address")
   idempotencyKey     String   @map("idempotency_key") @db.Uuid
   quantity           Int
   unitPriceCents     Int      @map("unit_price_cents")
@@ -34,6 +51,7 @@ model InvestmentOrder {
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
   user               User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  investment         Investment @relation(fields: [investmentId], references: [id], onDelete: Restrict)
   issuance           ShareIssuance?
 
   @@unique([userId, idempotencyKey])

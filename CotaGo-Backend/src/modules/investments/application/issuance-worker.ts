@@ -1,6 +1,7 @@
 export type Issuance = {
   orderId: string; paymentId: string; walletAddress: string; quantity: number;
   status: string; chainId: number | null; contractAddress: string | null;
+  targetContractAddress?: string | null;
   issuerAddress: string | null; transactionHash: string | null; signedTransaction: string | null;
 };
 export type SignedIssuance = { chainId: number; contractAddress: string; issuerAddress: string; transactionHash: string; signedTransaction: string };

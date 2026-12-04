@@ -55,6 +55,18 @@ e2e("emissão em rede local sobrevive à perda da resposta e não repete cotas",
     expect((await db.shareIssuance.findUniqueOrThrow({ where: { orderId } })).status).toBe("CONFIRMED");
     expect(await publicClient.readContract({ address: deployment.contractAddress, abi, functionName: "balanceOf", args: [investor.address] })).toBe(BigInt(1));
     expect(await new IssuanceWorker(repo, gateway).runOnce()).toBe("idle");
+    // Um segundo investimento usa outra instância ERC-20 e possui saldo independente.
+    const secondHash = await walletClient.deployContract({ abi, bytecode: artifact.bytecode, args: [issuer.address, issuer.address] });
+    const second = await publicClient.waitForTransactionReceipt({ hash: secondHash });
+    if (!second.contractAddress) throw new Error('Segundo contrato não foi criado');
+    await db.investment.update({ where: { id: 'estabilidade' }, data: { contractAddress: second.contractAddress, active: true } });
+    const secondOrder = randomUUID();
+    await db.investmentOrder.create({ data: { id: secondOrder, userId, idempotencyKey: randomUUID(), investmentId: 'estabilidade', investmentName: 'Estabilidade', investmentContractAddress: second.contractAddress, quantity: 2, unitPriceCents: 2000, amountCents: 4000, payerAccountId: 'investor', recipientAccountId: 'custody', status: 'PAYMENT_CONFIRMED' } });
+    await db.shareIssuance.create({ data: { orderId: secondOrder, paymentId: `0x${randomBytes(32).toString('hex')}`, walletAddress: investor.address, quantity: 2 } });
+    expect(await new IssuanceWorker(repo, gateway).runOnce()).toBe('pending');
+    expect(await new IssuanceWorker(repo, gateway).runOnce()).toBe('confirmed');
+    expect(await publicClient.readContract({ address: deployment.contractAddress, abi, functionName: 'balanceOf', args: [investor.address] })).toBe(BigInt(1));
+    expect(await publicClient.readContract({ address: second.contractAddress, abi, functionName: 'balanceOf', args: [investor.address] })).toBe(BigInt(2));
     // Processos concorrentes não podem reservar dois nonces para o mesmo emissor.
     for (let i = 0; i < 2; i++) {
       const id = randomUUID();

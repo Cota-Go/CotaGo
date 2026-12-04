@@ -29,10 +29,16 @@ export class ViemIssuanceChain implements IssuanceChain {
     this.confirmations = config.confirmations;
     this.contract = getAddress(config.contractAddress);
     this.account = privateKeyToAccount(config.privateKey as Hex);
-    this.publicClient = createPublicClient({ chain: this.chain, transport: http(config.rpcUrl, { timeout: 10000, retryCount: 0 }) });
-    this.walletClient = createWalletClient({ account: this.account, chain: this.chain, transport: http(config.rpcUrl, { timeout: 10000, retryCount: 0 }) });
+    this.publicClient = createPublicClient({ chain: this.chain, cacheTime: 0, transport: http(config.rpcUrl, { timeout: 10000, retryCount: 0 }) });
+    this.walletClient = createWalletClient({ account: this.account, chain: this.chain, cacheTime: 0, transport: http(config.rpcUrl, { timeout: 10000, retryCount: 0 }) });
   }
   private readonly confirmations: number;
+
+  private target(item: Issuance) {
+    const address = item.targetContractAddress ?? this.contract;
+    if (!isAddress(address)) throw new Error('Contrato da ordem inválido');
+    return getAddress(address);
+  }
 
   private async verifyNetwork() {
     if (await this.publicClient.getChainId() !== this.chain.id) throw new Error("RPC conectado à rede incorreta");
@@ -42,23 +48,26 @@ export class ViemIssuanceChain implements IssuanceChain {
   }
   private async validateSigned(item: Issuance) {
     this.validateItem(item);
-    if (item.chainId !== this.chain.id || item.contractAddress?.toLowerCase() !== this.contract.toLowerCase() || item.issuerAddress?.toLowerCase() !== this.account.address.toLowerCase() || !item.signedTransaction || !isHex(item.signedTransaction) || !item.transactionHash || keccak256(item.signedTransaction).toLowerCase() !== item.transactionHash.toLowerCase()) throw new Error("Transação registrada não corresponde à configuração");
+    const target = this.target(item);
+    if (item.chainId !== this.chain.id || item.contractAddress?.toLowerCase() !== target.toLowerCase() || item.issuerAddress?.toLowerCase() !== this.account.address.toLowerCase() || !item.signedTransaction || !isHex(item.signedTransaction) || !item.transactionHash || keccak256(item.signedTransaction).toLowerCase() !== item.transactionHash.toLowerCase()) throw new Error("Transação registrada não corresponde à configuração");
     const transaction = parseTransaction(item.signedTransaction);
     const sender = await recoverTransactionAddress({ serializedTransaction: item.signedTransaction as Parameters<typeof recoverTransactionAddress>[0]["serializedTransaction"] });
     const expectedData = encodeFunctionData({ abi, functionName: "issue", args: [item.paymentId as Hex, getAddress(item.walletAddress), BigInt(item.quantity)] });
-    if (transaction.chainId !== this.chain.id || transaction.to?.toLowerCase() !== this.contract.toLowerCase() || transaction.data?.toLowerCase() !== expectedData.toLowerCase() || (transaction.value ?? BigInt(0)) !== BigInt(0) || sender.toLowerCase() !== this.account.address.toLowerCase()) throw new Error("Transação assinada não corresponde à ordem");
+    if (transaction.chainId !== this.chain.id || transaction.to?.toLowerCase() !== target.toLowerCase() || transaction.data?.toLowerCase() !== expectedData.toLowerCase() || (transaction.value ?? BigInt(0)) !== BigInt(0) || sender.toLowerCase() !== this.account.address.toLowerCase()) throw new Error("Transação assinada não corresponde à ordem");
   }
 
   async prepare(item: Issuance): Promise<SignedIssuance> {
     this.validateItem(item);
     await this.verifyNetwork();
-    const role = await this.publicClient.readContract({ address: this.contract, abi, functionName: "MINTER_ROLE" });
-    if (!await this.publicClient.readContract({ address: this.contract, abi, functionName: "hasRole", args: [role, this.account.address] })) throw new Error("Emissor sem permissão no contrato");
-    if (await this.publicClient.readContract({ address: this.contract, abi, functionName: "processedPayments", args: [item.paymentId as Hex] })) throw new Error("Pagamento já registrado no contrato; conciliação necessária");
+    const target = this.target(item);
+    const role = await this.publicClient.readContract({ address: target, abi, functionName: "MINTER_ROLE" });
+    if (!await this.publicClient.readContract({ address: target, abi, functionName: "hasRole", args: [role, this.account.address] })) throw new Error("Emissor sem permissão no contrato");
+    if (await this.publicClient.readContract({ address: target, abi, functionName: "processedPayments", args: [item.paymentId as Hex] })) throw new Error("Pagamento já registrado no contrato; conciliação necessária");
     const data = encodeFunctionData({ abi, functionName: "issue", args: [item.paymentId as Hex, getAddress(item.walletAddress), BigInt(item.quantity)] });
-    const request = await this.walletClient.prepareTransactionRequest({ account: this.account, to: this.contract, data });
+    const nonce = await this.publicClient.getTransactionCount({ address: this.account.address, blockTag: 'pending' });
+    const request = await this.walletClient.prepareTransactionRequest({ account: this.account, to: target, data, nonce });
     const signedTransaction = await this.walletClient.signTransaction(request);
-    return { chainId: this.chain.id, contractAddress: this.contract, issuerAddress: this.account.address, signedTransaction, transactionHash: keccak256(signedTransaction) };
+    return { chainId: this.chain.id, contractAddress: target, issuerAddress: this.account.address, signedTransaction, transactionHash: keccak256(signedTransaction) };
   }
 
   async broadcast(item: Issuance) {
@@ -78,10 +87,11 @@ export class ViemIssuanceChain implements IssuanceChain {
     if (height < receipt.blockNumber + BigInt(this.confirmations - 1)) return { kind: "pending" };
     const block = await this.publicClient.getBlock({ blockNumber: receipt.blockNumber });
     if (block.hash !== receipt.blockHash) return { kind: "pending" };
-    if (receipt.transactionHash.toLowerCase() !== item.transactionHash!.toLowerCase() || receipt.to?.toLowerCase() !== this.contract.toLowerCase() || receipt.from.toLowerCase() !== this.account.address.toLowerCase()) throw new Error("Transação confirmada divergente");
+    const target = this.target(item);
+    if (receipt.transactionHash.toLowerCase() !== item.transactionHash!.toLowerCase() || receipt.to?.toLowerCase() !== target.toLowerCase() || receipt.from.toLowerCase() !== this.account.address.toLowerCase()) throw new Error("Transação confirmada divergente");
     if (receipt.status === "reverted") return { kind: "reverted" };
     const matching = receipt.logs.some((log) => {
-      if (log.address.toLowerCase() !== this.contract.toLowerCase()) return false;
+      if (log.address.toLowerCase() !== target.toLowerCase()) return false;
       try {
         const event = decodeEventLog({ abi, data: log.data, topics: log.topics });
         return event.eventName === "SharesIssued" && event.args.paymentId.toLowerCase() === item.paymentId.toLowerCase() && event.args.investor.toLowerCase() === item.walletAddress.toLowerCase() && event.args.quantity === BigInt(item.quantity);

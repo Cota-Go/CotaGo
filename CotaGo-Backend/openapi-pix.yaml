@@ -11,11 +11,79 @@ servers:
   - url: http://localhost:3000
     description: API de investimentos local
 tags:
+  - name: Investimentos
   - name: Carteiras
   - name: Ordens
   - name: Webhook interno
   - name: Simulador interno
 paths:
+  /api/wallets/me/positions:
+    get:
+      tags: [Carteiras]
+      summary: Consultar cotas por investimento da carteira autenticada
+      description: Consulta cada contrato configurado na Base Sepolia; em falha retorna erro em vez de inventar saldo.
+      security:
+        - PrivyBearer: []
+      responses:
+        '200':
+          description: Saldos por investimento
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, network, simulated]
+                properties:
+                  network: { type: string, enum: [base-sepolia] }
+                  simulated: { type: boolean, enum: [true] }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [investmentId, name, quantity]
+                      properties:
+                        investmentId: { type: string }
+                        name: { type: string }
+                        quantity: { type: string, pattern: '^(0|[1-9][0-9]*)$' }
+        '401': { description: Sessão ausente ou inválida }
+        '503': { description: Banco, rede ou configuração indisponível }
+  /api/investments:
+    get:
+      tags: [Investimentos]
+      summary: Listar investimentos de demonstração
+      description: O histórico é ilustrativo. Somente itens com availableForPurchase podem ser comprados.
+      security:
+        - PrivyBearer: []
+      responses:
+        '200':
+          description: Catálogo de investimentos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, description, unitPriceCents, riskLevel, history, availableForPurchase, simulated]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        description: { type: string }
+                        unitPriceCents: { type: integer, minimum: 1 }
+                        riskLevel: { type: string, enum: [LOW, MODERATE, HIGH] }
+                        availableForPurchase: { type: boolean }
+                        simulated: { type: boolean, enum: [true] }
+                        history:
+                          type: object
+                          required: [illustrative, values]
+                          properties:
+                            illustrative: { type: boolean, enum: [true] }
+                            values: { type: array, items: { type: number } }
+        '401': { description: Sessão ausente ou inválida }
+        '404': { description: Usuário não encontrado }
+        '503': { description: Catálogo indisponível }
   /api/wallets/me/shares:
     get:
       tags: [Carteiras]
@@ -85,7 +153,7 @@ paths:
       summary: Criar ou recuperar uma ordem fictícia
       description: >
         Exige sessão Privy sincronizada. A chave é única por usuário:
-        reutilize-a para repetir a mesma ordem; quantidade diferente
+        reutilize-a para repetir a mesma ordem; quantidade ou investimento diferente
         com a mesma chave retorna conflito. Preço e quantidade são congelados.
       security:
         - PrivyBearer: []
@@ -105,6 +173,10 @@ paths:
               type: object
               required: [quantity]
               properties:
+                investmentId:
+                  type: string
+                  default: cotago-legacy
+                  description: ID retornado pelo catálogo; omissão preserva compatibilidade com o fundo original.
                 quantity:
                   type: integer
                   minimum: 1
@@ -417,9 +489,11 @@ components:
       example: investidor-teste
     Order:
       type: object
-      required: [id, quantity, unitPriceCents, amountCents, status, txid, expiresAt, issuance, simulated]
+      required: [id, investmentId, investmentName, quantity, unitPriceCents, amountCents, status, txid, expiresAt, issuance, simulated]
       properties:
         id: { type: string, format: uuid }
+        investmentId: { type: string }
+        investmentName: { type: string }
         quantity: { type: integer, minimum: 1 }
         unitPriceCents: { type: integer, minimum: 1, example: 1000 }
         amountCents: { type: integer, minimum: 1, example: 1000 }
@@ -446,6 +520,8 @@ components:
           required: [paymentId, amountCents, quantity, status, chainId, transactionHash, simulated]
           properties:
             paymentId: { type: string }
+            investmentId: { type: string }
+            investmentName: { type: string }
             amountCents: { type: integer }
             quantity: { type: integer }
             status: { type: string, enum: [CONFIRMED] }
