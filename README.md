@@ -46,15 +46,21 @@ API de investimentos (Next.js) ── PostgreSQL
 
 ## Como avaliar a estrutura local
 
-São necessários Node.js, npm e Docker Desktop com o mecanismo Docker iniciado. Na raiz, execute:
+São necessários Node.js 24, npm, Docker Desktop iniciado e um development build Android compatível. Na raiz, execute:
 
 ```sh
 npm run dev
 ```
 
-O comando constrói e inicia a API, o simulador e os bancos locais. Os containers aplicam as migrations pendentes aos respectivos bancos Docker locais na inicialização. Na primeira execução, são criados segredos aleatórios em `CotaGo-Backend/.env.pix.local`, arquivo ignorado pelo Git; não os use em outros ambientes. Acesse [localhost:3000/api/health](http://localhost:3000/api/health) para verificar a resposta da API. Esse endpoint não testa a conexão com o banco. O aplicativo mobile é iniciado separadamente; os passos e requisitos estão em seu README.
+O comando inicia o Expo e, no Docker, a API, o simulador, os bancos locais e o processador de emissão. Na primeira execução ele cria, se não existirem, os arquivos de configuração privada e informa quais campos DEV precisam ser preenchidos. Após preenchê-los, execute o mesmo comando novamente; não compartilhe nem versione segredos. Se faltar o pacote Expo, o comando instala as dependências do aplicativo com `npm ci`. Abra o development build no Android e leia o QR do Expo exibido no terminal.
 
-Para testar também a emissão real de tokens fictícios na Base Sepolia DEV, configure `.env.issuance.local` como descrito no README do backend e execute `npm run dev:chain` na raiz. Esse comando inclui um processador separado que envia transações para a testnet após pagamentos simulados confirmados. O comando `npm run dev` não o inicia; se ele já estiver rodando em segundo plano, use `npm run issuance:stop` para encerrá-lo. Não rode outro processador com a mesma carteira emissora ao mesmo tempo.
+Para gerar um APK Android de desenvolvimento na nuvem do EAS, a partir da raiz, execute `npm run apk:dev`. Entre na conta Expo quando solicitado e aguarde a conclusão; use o QR code ou o link fornecido pelo EAS para instalar no celular. Esse APK ainda precisa do servidor Expo, iniciado com `npm run dev`: o QR do build instala o APK, enquanto o QR do Expo conecta o aplicativo ao servidor de desenvolvimento. O build usa a cota do EAS. Configure antes as variáveis públicas do ambiente `development` no EAS, incluindo o endereço acessível da API e os IDs Privy corretos. Não coloque segredos em variáveis `EXPO_PUBLIC_*`.
+
+Para gerar um APK interno independente do servidor Expo, existe `npm run apk:preview`; configure e valide primeiro as variáveis públicas do ambiente EAS `preview` para DEMO e sua API remota. Esse perfil ainda não foi validado em aparelho físico. Nenhum desses comandos publica nas lojas.
+
+Cada desenvolvedor precisa configurar, uma vez, `CotaGo-Backend/.env.privy.local`, `CotaGo-Backend/.env.issuance.local` e `CotaGo-Mobile/.env.local`. No celular físico, `EXPO_PUBLIC_API_URL` deve apontar para o IP do computador na rede local, não para `localhost`. A emissão usa Base Sepolia DEV: cada ambiente independente precisa de emissor e contrato próprios, ou de coordenação para que uma mesma carteira emissora não seja usada simultaneamente por processos ligados a bancos diferentes. Não use chaves da DEMO ou de investidores. O processador envia transações de teste e precisa de ETH de teste. A configuração de consulta das cotas é criada sem chave privada a partir da configuração de emissão, sem sobrescrever arquivos existentes.
+
+Os containers aplicam migrations aos bancos Docker locais. O Pix cria seus próprios segredos locais se necessário. Para iniciar somente API, simulador e bancos, sem emissão ou Expo, use `npm run dev:api`; `npm run dev:chain` inicia os serviços de backend com emissão, sem Expo. `npm run issuance:stop` encerra o worker Docker. O endpoint [localhost:3000/api/health](http://localhost:3000/api/health) verifica somente a resposta da API, não a conexão com o banco.
 
 As rotas de ordens exigem uma sessão Privy válida e a configuração do backend. Elas criam uma cobrança fictícia, permitem simular o pagamento e consultar a confirmação; `PAYMENT_CONFIRMED` confirma apenas o pagamento simulado, não a emissão de cotas. A coleção [CotaGo - Pix fictício e ordens (local)](https://go.postman.co/collection/60658148-c8250e1d-f619-48f1-abcf-640b303caeae) reúne as requisições. Configure tokens apenas no valor local do Postman.
 

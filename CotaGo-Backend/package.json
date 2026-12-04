@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/ensure-pix-config.mjs && docker compose up --build api pix-simulator",
-    "dev:chain": "node scripts/ensure-pix-config.mjs && docker compose --profile chain up --build api pix-simulator issuance-worker",
+    "dev:chain": "node scripts/prepare-dev-chain.mjs && node scripts/ensure-pix-config.mjs && docker compose --profile chain up --build api pix-simulator issuance-worker",
     "dev:remote": "node scripts/dev.mjs remote",
     "db:up": "docker compose up -d --wait investments-db pix-db",
     "db:down": "docker compose down",
