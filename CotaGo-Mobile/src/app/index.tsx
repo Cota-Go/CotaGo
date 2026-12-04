@@ -187,19 +187,18 @@ function WalletContent({ userId, getAccessToken, offerPasskey, onPasskeyLinked, 
       <View style={styles.intro}>
         <Text style={styles.eyebrow}>CotaGo</Text>
         <Text accessibilityRole="header" style={styles.title}>Minha carteira</Text>
-        <Text style={styles.text}>Faça uma compra de teste com dinheiro fictício. Nenhum Pix real será enviado.</Text>
+        <Text style={styles.text}>Ambiente de demonstração: pagamentos e investimentos são simulados.</Text>
       </View>
       <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.cardTitle}>Investimento disponível</Text>
-        <Text style={styles.label}>Fundo fictício CotaGo</Text>
-        <Text style={styles.text}>Simule a compra de cotas deste fundo. O valor será apresentado antes da confirmação.</Text>
+        <Text style={styles.label}>Fundo CotaGo</Text>
+        <Text style={styles.text}>O valor será apresentado antes da confirmação.</Text>
       </View>
       <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.cardTitle}>Minhas cotas</Text>
         {shareBalance !== null ? <Text style={styles.total}>{shareBalance} {shareBalance === '1' ? 'cota' : 'cotas'}</Text> : null}
         {balanceLoading ? <Text style={styles.text}>Consultando suas cotas...</Text> : null}
         {balanceError ? <Text accessibilityRole="alert" style={styles.text}>{shareBalance === null ? 'Não foi possível consultar suas cotas.' : 'Não foi possível atualizar. O saldo exibido é da última consulta.'}</Text> : null}
-        <Text style={styles.text}>Cotas fictícias na rede de testes.</Text>
         <Action title="Atualizar cotas" disabled={balanceLoading} secondary onPress={() => void updateBalance()} />
       </View>
       <View style={styles.card}>
@@ -226,7 +225,7 @@ function WalletContent({ userId, getAccessToken, offerPasskey, onPasskeyLinked, 
       {!loading && !storageError && !intent ? (
         <View style={styles.card}>
           <Text accessibilityRole="header" style={styles.cardTitle}>Simular compra de cotas</Text>
-          <Text style={styles.text}>Escolha a quantidade. Mostraremos o valor da compra antes de você confirmar o pagamento fictício.</Text>
+          <Text style={styles.text}>Escolha a quantidade. Mostraremos o valor antes da confirmação.</Text>
           <Text style={styles.label}>Quantidade de cotas</Text>
           <View style={styles.counter}>
             <Pressable accessibilityRole="button" accessibilityLabel="Diminuir quantidade de cotas" accessibilityState={{ disabled: busy || quantity <= 1 }} disabled={busy || quantity <= 1} onPress={() => setQuantity((n) => n - 1)} style={styles.counterButton}><Text style={styles.counterButtonText}>−</Text></Pressable>
