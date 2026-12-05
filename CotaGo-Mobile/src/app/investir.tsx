@@ -8,7 +8,7 @@ import { InvestmentCatalog } from '@/components/investment-catalog';
 import { Badge, Card, SecurityBadge, StatusMessage } from '@/components/ui/card';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
-import { dateTime, money, plural, shorten } from '@/components/wallet/format';
+import { money, plural, shorten } from '@/components/wallet/format';
 import { HitTarget, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { InvestmentOrder } from '@/services/investment-orders';
@@ -205,7 +205,6 @@ function PixPayment({ order }: { order: InvestmentOrder }) {
   const countdown = useCountdown(order.expiresAt);
   const expired = !!intent?.chargeExpired;
   const processing = order.paymentStatus === 'PROCESSING';
-  const expiresAt = dateTime(order.expiresAt);
 
   return <>
     <Card>
@@ -232,8 +231,6 @@ function PixPayment({ order }: { order: InvestmentOrder }) {
 
       <View>
         <SummaryRow first label="Quantidade" value={`${order.quantity} ${plural(order.quantity)}`} />
-        {order.txid ? <SummaryRow label="Código da cobrança" value={order.txid} /> : null}
-        {expiresAt ? <SummaryRow label="Vencimento" value={expiresAt} /> : null}
       </View>
 
       {processing ? (
@@ -343,7 +340,7 @@ const styles = StyleSheet.create({
   faded: { opacity: 0.4 },
   pressed: { opacity: 0.7 },
   total: { gap: 2 },
-  summaryRow: { flexDirection: 'row', alignItems: 'baseline', gap: 12, paddingVertical: 12 },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   summaryValue: { flexShrink: 1, textAlign: 'right' },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   timer: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: Radius.field },
