@@ -1,5 +1,5 @@
 $kind: http-request
-description: Cada envio inicia uma NOVA ordem e gera a chave automaticamente. Se houver timeout ou erro de rede, use 'Repetir criação da última ordem' para reutilizar a mesma chave e corpo. O ID retornado é armazenado automaticamente para pagamento e consulta. R$ 10 fictícios por cota; não há emissão de cotas nesta etapa.
+description: Cria ordem simulada para o investimento informado. Em timeout use a requisição de repetição para manter a chave e o corpo originais. Consulte o catálogo para obter um ID disponível.
 url: "{{api_base_url}}/api/orders"
 method: POST
 headers:
@@ -9,6 +9,7 @@ body:
   type: json
   content: |-
     {
+      "investmentId": "cotago-legacy",
       "quantity": 1
     }
 auth:

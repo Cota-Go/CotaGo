@@ -13,7 +13,7 @@ import { useWalletData } from '@/state/wallet-data';
 /** Carteira: cotas que a pessoa tem e o fundo disponível para investir. */
 export default function WalletScreen() {
   const router = useRouter();
-  const { intent, confirmed } = useWalletData();
+  const { intent, confirmed, positions, positionsLoading, positionsError, updatePositions } = useWalletData();
   const order = intent?.order;
   const inProgress = !!intent && !confirmed && !intent.chargeExpired;
 
@@ -21,12 +21,26 @@ export default function WalletScreen() {
     <Screen title="Carteira" subtitle="Suas cotas e o fundo disponível.">
       <BalanceCard />
 
+      <View style={styles.block}>
+        <SectionHeader title="Cotas por investimento" />
+        <Card>
+          {positionsLoading ? <Text color="inkMuted">Consultando suas cotas...</Text> : null}
+          {positionsError ? <Text color="inkMuted">Não foi possível atualizar as cotas por investimento.</Text> : null}
+          {positions?.length === 0 ? <Text color="inkMuted">Nenhum investimento configurado.</Text> : null}
+          {positions?.map(position => <View key={position.investmentId} style={styles.shrink}>
+            <Text variant="bodyStrong">{position.name}</Text>
+            <Text color="inkMuted">{position.quantity} {position.quantity === '1' ? 'cota' : 'cotas'}</Text>
+          </View>)}
+          <Button variant="secondary" size="compact" title="Atualizar cotas" disabled={positionsLoading} onPress={() => void updatePositions()} />
+        </Card>
+      </View>
+
       {inProgress ? (
         <View style={styles.block}>
           <SectionHeader title="Compra em andamento" />
           <Card>
             <View style={styles.shrink}>
-              <Text variant="bodyStrong">{intent.quantity} {plural(intent.quantity)} do Fundo CotaGo</Text>
+              <Text variant="bodyStrong">{intent.quantity} {plural(intent.quantity)} de {order?.investmentName ?? (intent.investmentId && intent.investmentId !== 'cotago-legacy' ? 'investimento selecionado' : 'Fundo CotaGo')}</Text>
               {order ? <Text variant="money" color="inkMuted">{money(order.amountCents)}</Text> : null}
               <Badge tone="info">{order?.paymentStatus === 'PROCESSING' || order?.status === 'PAYMENT_CONFIRMED' ? 'Em processamento' : 'Aguardando pagamento'}</Badge>
             </View>

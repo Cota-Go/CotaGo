@@ -1,0 +1,7 @@
+$kind: http-request
+description: Lista investimentos fictícios e gráficos ilustrativos. Apenas o fundo legado está disponível para compra.
+url: "{{base_url}}/api/investments"
+method: GET
+headers:
+  Authorization: Bearer {{privy_access_token}}
+order: 3000

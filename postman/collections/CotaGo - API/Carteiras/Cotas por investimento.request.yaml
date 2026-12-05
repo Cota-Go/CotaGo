@@ -1,0 +1,7 @@
+$kind: http-request
+description: Consulta as cotas por investimento da carteira verificada, na rede de testes Base Sepolia.
+url: "{{base_url}}/api/wallets/me/positions"
+method: GET
+headers:
+  Authorization: Bearer {{privy_access_token}}
+order: 4000

@@ -27,7 +27,7 @@ export default function HomeScreen() {
           </View>
           <View style={styles.greeting}>
             <Text variant="title" accessibilityRole="header">Olá! {greeting()}.</Text>
-            <Text variant="callout" color="inkMuted">Acompanhe suas cotas do Fundo CotaGo.</Text>
+            <Text variant="callout" color="inkMuted">Acompanhe seus investimentos.</Text>
           </View>
         </View>
       }>
@@ -40,7 +40,7 @@ export default function HomeScreen() {
             {`Você tem uma compra de ${intent.quantity} ${plural(intent.quantity)} em andamento.`}
           </StatusMessage>
         ) : (
-          <Button icon={Plus} title="Investir no Fundo CotaGo" onPress={() => router.navigate('/investir')} />
+          <Button icon={Plus} title="Investir" onPress={() => router.navigate('/investir')} />
         )}
       </View>
 

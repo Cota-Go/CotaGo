@@ -54,7 +54,20 @@ npm run dev
 
 O comando inicia o Expo e, no Docker, a API, o simulador, os bancos locais e o processador de emissão. Na primeira execução ele cria, se não existirem, os arquivos de configuração privada e informa quais campos DEV precisam ser preenchidos. Após preenchê-los, execute o mesmo comando novamente; não compartilhe nem versione segredos. Se faltar o pacote Expo, o comando instala as dependências do aplicativo com `npm ci`. Abra o development build no Android e leia o QR do Expo exibido no terminal.
 
-Quem trabalha apenas no aplicativo pode usar a API hospedada sem Docker: execute `npm run dev:mobile` na raiz. Se necessário, o comando instala as dependências e cria `CotaGo-Mobile/.env.local` a partir do exemplo público, sem sobrescrever configurações existentes. A API configurada é compartilhada com a demonstração; combine testes que criem dados. A configuração do EAS `preview` não é copiada automaticamente para esse arquivo local. Instale no celular um development build compatível (`npm run apk:dev`, se necessário), mantenha computador e celular na mesma rede e abra o QR code exibido. Alterações JavaScript e de telas normalmente aparecem ao salvar; mudanças em bibliotecas ou configurações nativas podem exigir um novo APK. Não use dados pessoais reais.
+O Docker mantém os bancos e o Pix no computador, mas o login usa o Privy e a emissão configurada usa a Base Sepolia DEV: `npm run dev` não é totalmente offline. Confira `EXPO_PUBLIC_API_URL` no `.env.local` do mobile, pois o comando não troca automaticamente a URL da API.
+
+| Na raiz | O que inicia |
+| --- | --- |
+| `npm run dev` | Expo local, API, Pix e bancos no Docker, worker local e emissão na Base Sepolia DEV configurada. |
+| `npm run dev:mobile` | Apenas Expo local; o app usa a API de `EXPO_PUBLIC_API_URL`, que pode estar na nuvem. |
+| `npm run dev:api` | API, Pix e bancos locais no Docker; não inicia Expo nem o worker. |
+| `npm run dev:remote` | API Next.js no computador usando `.env.remote.local`; não inicia Expo, Pix ou worker. |
+| `npm run apk:dev` | Solicita build Android ao EAS; esse APK usa um servidor Expo de desenvolvimento. |
+| `npm run apk:preview` | Solicita APK interno ao EAS; ele usa a URL incluída nas variáveis do perfil `preview`. |
+
+Os comandos EAS geram o aplicativo: eles não iniciam nem atualizam os serviços hospedados. Para ver novas APIs na nuvem, o backend precisa ter sido implantado e a migration aplicada ao banco correto. Cada novo investimento precisa de contrato Base Sepolia próprio, emissor autorizado e cadastro validado antes de ser ativado. Não reutilize o mesmo contrato para investimentos distintos.
+
+Quem trabalha apenas no aplicativo pode usar a API hospedada sem Docker: execute `npm run dev:mobile` na raiz. Se necessário, o comando instala as dependências e cria `CotaGo-Mobile/.env.local` a partir do exemplo, sem sobrescrever configurações existentes. Preencha nesse arquivo os IDs públicos do Privy, a URL da API e, para usar passkeys, a origem HTTPS configurada no Privy. Solicite esses valores à equipe por um canal privado. A API de demonstração é compartilhada; combine testes que criem dados. A configuração do EAS `preview` não é copiada automaticamente para esse arquivo local. Instale no celular um development build compatível (`npm run apk:dev`, se necessário), mantenha computador e celular na mesma rede e abra o QR code exibido. Alterações JavaScript e de telas normalmente aparecem ao salvar; mudanças em bibliotecas ou configurações nativas podem exigir um novo APK. Não use dados pessoais reais.
 
 Para gerar um APK Android de desenvolvimento na nuvem do EAS, a partir da raiz, execute `npm run apk:dev`. Entre na conta Expo quando solicitado e aguarde a conclusão; use o QR code ou o link fornecido pelo EAS para instalar no celular. Esse APK ainda precisa do servidor Expo, iniciado com `npm run dev`: o QR do build instala o APK, enquanto o QR do Expo conecta o aplicativo ao servidor de desenvolvimento. O build usa a cota do EAS. Configure antes as variáveis públicas do ambiente `development` no EAS, incluindo o endereço acessível da API e os IDs Privy corretos. Não coloque segredos em variáveis `EXPO_PUBLIC_*`.
 
