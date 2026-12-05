@@ -8,7 +8,8 @@ import { SectionHeader, StatusMessage } from '@/components/ui/card';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
 import { greeting, plural } from '@/components/wallet/format';
-import { Avatar, BalanceCard, TransactionList } from '@/components/wallet/parts';
+import { Avatar, TransactionList } from '@/components/wallet/parts';
+import { PositionCarousel } from '@/components/wallet/position-carousel';
 import { useWalletData } from '@/state/wallet-data';
 
 /** Início: saudação, saldo de cotas, atalho para investir e últimas movimentações. */
@@ -32,7 +33,7 @@ export default function HomeScreen() {
         </View>
       }>
       <View style={styles.block}>
-        <BalanceCard />
+        <PositionCarousel />
         {inProgress ? (
           <StatusMessage
             tone="info"
