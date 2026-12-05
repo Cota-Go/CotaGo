@@ -240,6 +240,10 @@ function PixPayment({ order }: { order: InvestmentOrder }) {
         </View>
       ) : null}
 
+      {!expired && !processing ? (
+        <Button title={`Simular pagamento de ${money(order.amountCents)}`} loadingTitle="Confirmando seu Pix..." loading={busy} onPress={() => void pay()} />
+      ) : null}
+
       <View>
         <SummaryRow first label="Quantidade" value={`${order.quantity} ${plural(order.quantity)}`} />
         {order.txid ? <SummaryRow label="Código da cobrança" value={order.txid} /> : null}
@@ -263,7 +267,6 @@ function PixPayment({ order }: { order: InvestmentOrder }) {
       </> : processing ? (
         <Button variant="secondary" icon={RefreshCw} title="Consultar status" loadingTitle="Consultando..." loading={busy} onPress={() => void refresh()} />
       ) : <>
-        <Button title={`Simular pagamento de ${money(order.amountCents)}`} loadingTitle="Confirmando seu Pix..." loading={busy} onPress={() => void pay()} />
         <Button variant="secondary" icon={RefreshCw} title="Consultar status" disabled={busy} onPress={() => void refresh()} />
       </>}
     </View>
