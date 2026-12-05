@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "dev:mobile": "npm --prefix CotaGo-Mobile run start -- --dev-client",
+    "dev:mobile": "node scripts/dev-mobile.mjs",
     "apk:dev": "npm --prefix CotaGo-Mobile run apk:dev",
     "apk:preview": "npm --prefix CotaGo-Mobile run apk:preview",
     "dev:api": "npm --prefix CotaGo-Backend run dev",

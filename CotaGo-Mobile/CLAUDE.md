@@ -1,0 +1,13 @@
+# CotaGo mobile
+
+Crie uma experiência de investimento simples para pessoas com cerca de 55 anos ou mais: textos claros em português, letras legíveis, bom contraste, botões grandes e feedback de carregamento e erros. A navegação deve parecer a de um aplicativo financeiro convencional.
+
+Use `npm run dev:mobile` na raiz e conecte um Android com development build ao QR code do Expo. Na primeira execução, o comando cria `.env.local` com configurações públicas e instala as dependências, se necessário; configurações existentes são preservadas. Não precisa de Docker para usar a API remota. A API configurada é compartilhada com a demonstração: combine testes que criem dados. O APK development pode ser gerado com `npm run apk:dev`.
+
+O projeto é uma simulação: mantenha um aviso claro de que dinheiro e investimentos são fictícios, sem repetir jargões técnicos em cada tela. Valores, saldo, preço, histórico e estado devem vir das APIs; não apresente como disponíveis opções, retornos, pagamentos ou posições que o backend não suporta.
+
+Você tem liberdade para criar novos investimentos fictícios, telas, contratos HTTP, modelos e migrations Prisma versionadas quando forem necessários, preservando os fluxos existentes e testando as regras financeiras e o processamento idempotente. Use banco isolado de DEV para criar e testar migrations; migrations no banco DEMO, deploys em `main`, mudanças em contratos implantados e transações na rede exigem aprovação explícita. Não represente vários ativos com saldos independentes se o backend ou o contrato ainda não os diferencia.
+
+Mantenha `.env.local`, outras configurações privadas e credenciais somente no computador ou em um gerenciador de segredos, fora do Git. O `.env.example` pode conter apenas valores públicos. Após copiar a configuração, confira `git status` e `.gitignore`; se um arquivo privado estiver sendo rastreado, remova-o do índice sem apagar a cópia local e informe a equipe. Se algum segredo já tiver sido publicado, trate-o como exposto e avise para que seja substituído; removê-lo do último commit não limpa o histórico. Não apague credenciais locais necessárias ao funcionamento nem altere o histórico compartilhado sem autorização.
+
+Use React Native, Expo Router e o SDK nativo Privy existentes. Não grave segredos em variáveis `EXPO_PUBLIC_*`, Git ou logs. Preservar o backend Next.js e a autenticação por email/passkey. Antes de confirmar pagamento ou assinatura, apresente a operação e seu valor em linguagem simples; só mostre sucesso após a confirmação efetiva. Execute lint e typecheck do mobile e relate o que conseguiu testar.
