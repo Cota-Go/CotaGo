@@ -2,8 +2,8 @@ import { usePrivy } from '@privy-io/expo';
 import { createContext, type ReactNode, use, useCallback, useEffect, useRef, useState } from 'react';
 
 import {
-  ChargeExpiredError, clearIntent, loadIntent, makeIntent, orderRequest, paymentHistoryRequest, saveIntent, shareBalanceRequest,
-  type InvestmentOrder, type PaymentHistoryItem, type PurchaseIntent,
+  ChargeExpiredError, clearIntent, loadIntent, makeIntent, orderRequest, paymentHistoryRequest, positionsRequest, saveIntent, shareBalanceRequest,
+  type InvestmentOrder, type InvestmentPosition, type PaymentHistoryItem, type PurchaseIntent,
 } from '@/services/investment-orders';
 
 /**
@@ -18,6 +18,10 @@ type WalletData = {
   balanceLoading: boolean;
   balanceError: boolean;
   updateBalance: () => Promise<void>;
+  positions: InvestmentPosition[] | null;
+  positionsLoading: boolean;
+  positionsError: boolean;
+  updatePositions: () => Promise<void>;
 
   history: PaymentHistoryItem[] | null;
   historyCursor: string | null;
@@ -28,6 +32,8 @@ type WalletData = {
   intent: PurchaseIntent | null;
   quantity: number;
   setQuantity: (value: number | ((current: number) => number)) => void;
+  investmentId: string;
+  setInvestmentId: (id: string) => void;
   loading: boolean;
   busy: boolean;
   message: string;
@@ -58,6 +64,7 @@ export function WalletDataProvider({ children }: { children: ReactNode }) {
 function WalletDataContent({ userId, getAccessToken, children }: { userId: string; getAccessToken: () => Promise<string | null>; children: ReactNode }) {
   const [intent, setIntent] = useState<PurchaseIntent | null>(null);
   const [quantity, setQuantity] = useState(1);
+  const [investmentId, setInvestmentId] = useState('cotago-legacy');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -66,6 +73,9 @@ function WalletDataContent({ userId, getAccessToken, children }: { userId: strin
   const [shareBalance, setShareBalance] = useState<string | null>(null);
   const [balanceLoading, setBalanceLoading] = useState(true);
   const [balanceError, setBalanceError] = useState(false);
+  const [positions, setPositions] = useState<InvestmentPosition[] | null>(null);
+  const [positionsLoading, setPositionsLoading] = useState(true);
+  const [positionsError, setPositionsError] = useState(false);
   const [history, setHistory] = useState<PaymentHistoryItem[] | null>(null);
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -91,7 +101,7 @@ function WalletDataContent({ userId, getAccessToken, children }: { userId: strin
   useEffect(() => {
     let active = true;
     loadIntent(userId).then((saved) => {
-      if (active) { setIntent(saved); if (saved) setQuantity(saved.quantity); }
+      if (active) { setIntent(saved); if (saved) { setQuantity(saved.quantity); setInvestmentId(saved.investmentId ?? 'cotago-legacy'); } }
     }).catch(() => {
       if (active) { setStorageError(true); setMessage('Não foi possível recuperar sua compra neste aparelho. Tente abrir a carteira novamente.'); }
     }).finally(() => { if (active) setLoading(false); });
@@ -109,6 +119,21 @@ function WalletDataContent({ userId, getAccessToken, children }: { userId: strin
     finally { setBalanceLoading(false); }
   }, [getAccessToken]);
 
+  const updatePositions = useCallback(async () => {
+    setPositionsLoading(true); setPositionsError(false);
+    try {
+      const accessToken = await getAccessToken();
+      if (!accessToken) throw new Error('Sessão indisponível');
+      setPositions(await positionsRequest(accessToken));
+    } catch { setPositionsError(true); }
+    finally { setPositionsLoading(false); }
+  }, [getAccessToken]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => { void updatePositions(); }, 0);
+    return () => clearTimeout(timer);
+  }, [updatePositions]);
+
   useEffect(() => {
     if (!intent?.order || (intent.order.paymentStatus !== 'PROCESSING' && !(intent.order.status === 'PAYMENT_CONFIRMED' && intent.order.issuance?.status !== 'CONFIRMED' && intent.order.issuance?.status !== 'FAILED'))) return;
     let active = true;
@@ -123,13 +148,13 @@ function WalletDataContent({ userId, getAccessToken, children }: { userId: strin
         const next = { ...intent, order, chargeExpired: false };
         await saveIntent(userId, next);
         if (active) setIntent(next);
-        if (order.issuance?.status === 'CONFIRMED') void updateBalance();
+        if (order.issuance?.status === 'CONFIRMED') { void updateBalance(); void updatePositions(); }
       } catch { if (active) setMessage('Não foi possível atualizar agora. Você pode consultar novamente.'); }
       finally { if (active) timer = setTimeout(poll, 5000); }
     };
     timer = setTimeout(poll, 5000);
     return () => { active = false; clearTimeout(timer); };
-  }, [intent, userId, getAccessToken, updateBalance]);
+  }, [intent, userId, getAccessToken, updateBalance, updatePositions]);
 
   useEffect(() => {
     let active = true;
@@ -162,11 +187,11 @@ function WalletDataContent({ userId, getAccessToken, children }: { userId: strin
   };
   const create = () => run(async () => {
     if (!userId) throw new Error('Entre na sua conta para continuar.');
-    const current = intent ?? makeIntent(quantity);
+    const current = intent ?? makeIntent(quantity, investmentId);
     // Salva antes de enviar: mesmo com timeout a tentativa continua recuperável.
     await saveIntent(userId, current);
     setIntent(current);
-    const order = await orderRequest(await token(), '/api/orders', { method: 'POST', body: { quantity: current.quantity }, key: current.key });
+    const order = await orderRequest(await token(), '/api/orders', { method: 'POST', body: { quantity: current.quantity, investmentId: current.investmentId ?? 'cotago-legacy' }, key: current.key });
     await rememberOrder(current, order);
   });
   const pay = () => run(async () => {
@@ -190,7 +215,7 @@ function WalletDataContent({ userId, getAccessToken, children }: { userId: strin
     const order = await orderRequest(await token(), `/api/orders/${encodeURIComponent(intent.order.id)}`);
     await rememberOrder(intent, order);
     if (order.status === 'PENDING_PAYMENT') setMessage('Ainda aguardamos a confirmação do pagamento fictício.');
-    if (order.issuance?.status === 'CONFIRMED') await updateBalance();
+    if (order.issuance?.status === 'CONFIRMED') await Promise.all([updateBalance(), updatePositions()]);
   });
   const startOver = () => run(async () => {
     const issuance = intent?.order?.issuance;
@@ -205,9 +230,9 @@ function WalletDataContent({ userId, getAccessToken, children }: { userId: strin
   const confirmed = issuance?.status === 'CONFIRMED' && issuance.chainId === 84532 && /^0x[0-9a-fA-F]{64}$/.test(issuance.transactionHash ?? '');
 
   const value: WalletData = {
-    userId, shareBalance, balanceLoading, balanceError, updateBalance,
+    userId, shareBalance, balanceLoading, balanceError, updateBalance, positions, positionsLoading, positionsError, updatePositions,
     history, historyCursor, historyLoading, historyError, updateHistory,
-    intent, quantity, setQuantity, loading, busy, message, storageError,
+    intent, quantity, setQuantity, investmentId, setInvestmentId, loading, busy, message, storageError,
     retryStorage: () => { setLoading(true); setStorageError(false); setMessage(''); setReload((n) => n + 1); },
     confirmed, create, pay, refresh, startOver,
   };

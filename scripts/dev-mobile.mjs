@@ -9,7 +9,6 @@ const env = join(mobile, '.env.local');
 if (!existsSync(env)) {
   try {
     copyFileSync(join(mobile, '.env.example'), env, 1);
-    console.log('Configuração pública criada em CotaGo-Mobile/.env.local. A API da demonstração é compartilhada.');
     console.log('Arquivo CotaGo-Mobile/.env.local criado. Preencha as configurações públicas do ambiente antes de usar o aplicativo.');
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
