@@ -20,7 +20,7 @@ export function BalanceCard() {
   return (
     <Card>
       <View style={styles.between}>
-        <Text variant="labelStrong" color="inkMuted" accessibilityRole="header">Minhas cotas</Text>
+        <Text variant="labelStrong" color="inkMuted" accessibilityRole="header">Cotas do Fundo CotaGo</Text>
         <Badge tone="accent">Simulação</Badge>
       </View>
       {shareBalance !== null ? (
@@ -77,7 +77,7 @@ export function TransactionItem({ item, first }: { item: PaymentHistoryItem; fir
           <Text variant="bodyStrong" style={styles.shrink}>{item.quantity} {plural(item.quantity)}</Text>
           <Text variant="money" style={styles.amount}>{money(item.amountCents)}</Text>
         </View>
-        <Text variant="caption">Compra · {dateTime(item.createdAt) ?? 'data indisponível'}</Text>
+        <Text variant="caption">{item.investmentName ?? 'Fundo CotaGo'} · {dateTime(item.createdAt) ?? 'data indisponível'}</Text>
         <HistoryBadge item={item} />
       </View>
     </View>

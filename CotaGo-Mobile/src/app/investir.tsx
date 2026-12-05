@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
-import { Check, CircleCheckBig, Landmark, Minus, Plus, RefreshCw, Timer } from 'lucide-react-native';
+import { Check, CircleCheckBig, Minus, Plus, RefreshCw, Timer } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/button';
-import { Badge, Card, IconTile, SecurityBadge, StatusMessage } from '@/components/ui/card';
+import { InvestmentCatalog } from '@/components/investment-catalog';
+import { Badge, Card, SecurityBadge, StatusMessage } from '@/components/ui/card';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
 import { dateTime, money, plural, shorten } from '@/components/wallet/format';
@@ -44,7 +45,7 @@ export default function InvestScreen() {
   } else if (order && paid) {
     return <PurchaseResult order={order} onRestart={setChoosing} />;
   } else if (step === 1) {
-    body = <ChooseFund onContinue={() => setChoosing('quantity')} />;
+    body = <ChooseFund onContinue={id => { wallet.setInvestmentId(id); setChoosing('quantity'); }} />;
   } else if (step === 2) {
     body = <ChooseQuantity />;
   } else if (step === 3 && order) {
@@ -78,23 +79,8 @@ function Progress({ step }: { step: number }) {
   );
 }
 
-function ChooseFund({ onContinue }: { onContinue: () => void }) {
-  const theme = useTheme();
-  return <>
-    <Text color="inkMuted">Por enquanto há um fundo disponível. Ele já está selecionado.</Text>
-    <Card style={[styles.selected, { borderColor: theme.ink }]} accessibilityRole="radio" accessibilityState={{ checked: true }} accessible>
-      <View style={styles.row}>
-        <IconTile icon={Landmark} dark />
-        <View style={styles.grow}>
-          <Text variant="section">Fundo CotaGo</Text>
-          <Text variant="callout" color="inkMuted">Cotas emitidas na rede de testes Base Sepolia.</Text>
-        </View>
-        <View style={[styles.check, { backgroundColor: theme.ink }]}><Check size={18} color={theme.onInk} strokeWidth={3} /></View>
-      </View>
-      <Badge tone="accent">Simulação • dinheiro fictício</Badge>
-    </Card>
-    <Button title="Continuar com o Fundo CotaGo" onPress={onContinue} />
-  </>;
+function ChooseFund({ onContinue }: { onContinue: (id: string) => void }) {
+  return <InvestmentCatalog onContinue={onContinue} />;
 }
 
 function ChooseQuantity() {
@@ -172,7 +158,7 @@ function SummaryRow({ label, value, first }: { label: string; value: string; fir
 function OrderSummary({ order }: { order: InvestmentOrder }) {
   return (
     <View>
-      <SummaryRow first label="Fundo" value="Fundo CotaGo" />
+      <SummaryRow first label="Investimento" value={order.investmentName ?? 'Fundo CotaGo'} />
       <SummaryRow label="Quantidade" value={`${order.quantity} ${plural(order.quantity)}`} />
       <SummaryRow label="Valor por cota" value={money(order.unitPriceCents)} />
     </View>
@@ -302,7 +288,7 @@ function PurchaseResult({ order, onRestart }: { order: InvestmentOrder; onRestar
       header={
         <View style={styles.success}>
           <View style={[styles.successIcon, { backgroundColor: theme.positive }]}><CircleCheckBig size={40} color="#FFFFFF" strokeWidth={2} /></View>
-          <Text variant="title" align="center" accessibilityRole="header">Pronto! Você comprou {order.quantity} {plural(order.quantity)} do Fundo CotaGo</Text>
+          <Text variant="title" align="center" accessibilityRole="header">Pronto! Você comprou {order.quantity} {plural(order.quantity)} de {order.investmentName ?? 'Fundo CotaGo'}</Text>
           <Text variant="callout" color="inkMuted" align="center">Suas cotas já estão disponíveis na carteira.</Text>
         </View>
       }>
